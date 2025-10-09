@@ -6,7 +6,9 @@ Nostr will have a shot at winnning because of seamless interoperation between an
 
 ## what is nostrability
 The practical documentation of how various [nostr](https://github.com/nostr-protocol) apps / relays play together.
-Two or more nostr apps and/or relays must be involved to invoke a nostrability report. 
+Two or more nostr apps and/or relays must be involved to invoke a nostrability report. /
+Negative interoperability is documenting the friction between two or more nostr apps interacting. /
+Positive interoperability is advocating that certain apps adopt certain NIPs/implementation approaches, so that apps appear compatible. 
 
 ~13 minute intro video to nostrabilityhttps://iv.ggtyler.dev/watch?v=I3Qld_HXQuM & associated slides https://slides.com/alltheseas/nostrability
 
@@ -15,15 +17,15 @@ Two or more nostr apps and/or relays must be involved to invoke a nostrability r
 ![image](https://github.com/alltheseas/nostrability/assets/64376233/0f94c4e4-0179-490f-9c68-8e9f9761ec8c)
 memelord credit to [corndalorian](https://njump.me/nevent1qqsdwrlvkkhh8wcl05a7lu6w4h5kvfjc66kwst3gdezms8094cxqe7qzyruwd3jrgtc7q5jgqccwylsszmwwxh7r5c2wvpp5lm625fgrx2x2j24d7ly)
 
-## short term objective
+## short term objective - manual testing, and crowdsourcing
 Nostrability's objective is to assess the degree of friction of interoperability between nostr's many moving parts. \
 To start, nostrability provides a simple crowdsourcing [template](https://github.com/alltheseas/nostrability/issues) for documenting poor or lack of interoperability between nostr apps A and B, nostr app C and nostr relay D, and so on. /
 Positive nostrability allows for monitoring and advocacy of NIP implementations across many nostr apps. 
 Devs are welcome to, and may find using nostrability useful as a platform to request comment from other devs on unvalidated concepts. 
 
-## longer term objective
-Negative interoperability: systematically document enough friction points to where a dev, or "integration engineer" can collect bounties for fixing friction points, or work full time on cross-app integration. Dev effort can also be used to intelligently, and systematically [automate testing](https://github.com/nostrCI) of all nostr app A, B ... nostr app N cross-compatibility permutations. \ 
-Positive interoperability: build the experience using open blocks that was never possible in the corpo-gulag social media BigCo. 
+## longer term objective - automated testing
+[Schemata is a JSON schema validator](https://github.com/nostrability/schemata/blob/master/README.md) that checks for correct JSON shape per the relevant NIP(s) and kind(s) defintions. App devs may elect to integrate relevant to their app schemas in their dev/build/CI pipeline. 
+JSON validation schemas can also be run to pull events containing specified kids from relays, and perform bulk "in the wild" JSON event validation. Events that do not conform are then documented (example [finding](https://github.com/nostrability/nostrability/issues/253#issuecomment-3362106733), and associated dev [response & fix](https://github.com/nostrability/nostrability/issues/253#issuecomment-3364775585)).
 
 ## non-objective
 Nostrability does not aim to get all apps to implement all [NIPs](https://github.com/nostr-protocol/nips).
