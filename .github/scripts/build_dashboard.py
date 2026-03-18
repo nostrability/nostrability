@@ -493,6 +493,16 @@ def render_dashboard(trackers, non_trackers):
   .matrix-filters .filter-chips {{ display: flex; gap: 0.4rem; flex-wrap: wrap; }}
   .matrix-col-hidden {{ display: none !important; }}
 
+  /* Cross-tab results */
+  .cross-tab-results {{ margin-top: 2rem; }}
+  .cross-tab-section {{ margin-bottom: 1.5rem; }}
+  .cross-tab-section .cross-tab-header {{ font-size: 0.8rem; color: var(--text2); text-transform: uppercase;
+    letter-spacing: 0.05em; margin-bottom: 0.75rem; padding-bottom: 0.5rem; border-top: 1px solid var(--border);
+    padding-top: 1rem; display: flex; align-items: center; gap: 0.5rem; cursor: pointer; }}
+  .cross-tab-section .cross-tab-header:hover {{ color: var(--accent); }}
+  .cross-tab-section .cross-tab-header .cross-tab-count {{ font-size: 0.7rem; color: var(--text2);
+    background: var(--surface2); padding: 0.1rem 0.4rem; border-radius: 999px; }}
+
   .empty-state {{ text-align: center; padding: 3rem; color: var(--text2); }}
 
   @media (max-width: 600px) {{
@@ -526,6 +536,7 @@ def render_dashboard(trackers, non_trackers):
 
   <div class="panel active" id="p-trackers">
     <div class="tracker-grid" id="tracker-grid"></div>
+    <div class="cross-tab-results" id="cross-trackers"></div>
   </div>
 
   <div class="panel" id="p-apps">
@@ -536,11 +547,13 @@ def render_dashboard(trackers, non_trackers):
       <span class="sort-btn" data-sort="alpha">A-Z</span>
     </div>
     <div class="app-grid" id="app-grid"></div>
+    <div class="cross-tab-results" id="cross-apps"></div>
   </div>
 
   <div class="panel" id="p-issues">
     <div class="filter-chips" id="issue-chips"></div>
     <div class="issue-grid" id="issue-grid"></div>
+    <div class="cross-tab-results" id="cross-issues"></div>
   </div>
 
   <div class="panel" id="p-matrix">
@@ -591,6 +604,7 @@ document.querySelectorAll('.tab').forEach(tab => {{
     document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
     tab.classList.add('active');
     document.getElementById('p-' + tab.dataset.tab).classList.add('active');
+    renderCrossTabResults(document.getElementById('search').value);
   }});
 }});
 
@@ -1003,6 +1017,143 @@ document.getElementById('detail-overlay').addEventListener('click', e => {{
   if(e.target.id === 'detail-overlay') closeDetail();
 }});
 
+// ── Cross-tab search ──
+function getActiveTab() {{
+  const active = document.querySelector('.tab.active');
+  return active ? active.dataset.tab : 'trackers';
+}}
+
+function filterTrackers(fl) {{
+  if(!fl) return DATA;
+  return DATA.filter(t =>
+    t.t.toLowerCase().includes(fl) || t.l.some(l => l.toLowerCase().includes(fl))
+    || t.r.some(r => r.a.toLowerCase().includes(fl)));
+}}
+
+function filterIssues(fl) {{
+  let filtered = ISSUES.filter(i => i.cat !== 'Meta');
+  if(activeCategory) filtered = filtered.filter(i => i.cat === activeCategory);
+  if(!fl) return filtered;
+  return filtered.filter(i =>
+    i.t.toLowerCase().includes(fl) ||
+    i.labels.some(l => l.toLowerCase().includes(fl)) ||
+    String(i.n).includes(fl));
+}}
+
+function filterApps(fl) {{
+  const appMap = buildAppMap();
+  let apps = Object.values(appMap);
+  if(!fl) return apps;
+  return apps.filter(a => a.name.toLowerCase().includes(fl) ||
+    a.trackers.some(t => t.title.toLowerCase().includes(fl)));
+}}
+
+function renderCrossTabResults(searchVal) {{
+  const fl = (searchVal || '').toLowerCase();
+  const tab = getActiveTab();
+
+  // Clear all cross-tab sections
+  ['cross-trackers', 'cross-apps', 'cross-issues'].forEach(id => {{
+    const el = document.getElementById(id);
+    if(el) el.innerHTML = '';
+  }});
+
+  if(!fl) return;
+
+  const crossEl = document.getElementById('cross-' + tab);
+  if(!crossEl) return;
+
+  let html = '';
+  const otherTabs = ['trackers', 'apps', 'issues'].filter(t => t !== tab);
+
+  otherTabs.forEach(otherTab => {{
+    let count = 0;
+    let sectionHtml = '';
+
+    if(otherTab === 'trackers') {{
+      const matches = filterTrackers(fl);
+      count = matches.length;
+      if(count === 0) return;
+      sectionHtml = '<div class="tracker-grid">' + matches.slice(0, 6).map(t => {{
+        let y=0,n=0,q=0,p=0;
+        t.r.forEach(r => Object.values(r.c).forEach(v => {{
+          if(v==='y') y++; else if(v==='n') n++; else if(v==='?') q++; else if(v==='p') p++;
+        }}));
+        const total = y+n+q+p || 1;
+        const labels = t.l.slice(0,4).map(l => {{
+          let cls = 'label-tag';
+          if(l.startsWith('nip-')||l.startsWith('nip ')) cls += ' nip';
+          else if(l.startsWith('kind')) cls += ' kind';
+          return '<span class="'+cls+'">'+esc(l)+'</span>';
+        }}).join('');
+        const title = esc(t.t.replace(/positive interoperability( tracker)?/gi,'').replace(/tracker/gi,'').trim());
+        return '<div class="tracker-card" onclick="openDetail('+t.n+')">' +
+          '<div class="card-header"><span class="card-title">'+title+'</span>' +
+          '<span class="card-num">#'+t.n+' \\u00b7 '+t.r.length+' apps</span></div>' +
+          '<div class="card-labels">'+labels+'</div>' +
+          '<div class="bar-container">' +
+          '<div class="bar-yes" style="width:'+(y/total*100)+'%"></div>' +
+          '<div class="bar-no" style="width:'+(n/total*100)+'%"></div>' +
+          '<div class="bar-unk" style="width:'+(q/total*100)+'%"></div>' +
+          '<div class="bar-other" style="width:'+(p/total*100)+'%"></div>' +
+          '</div>' +
+          '<div class="bar-stats"><span class="g">'+y+' \\u2705</span><span class="r">'+n+' \\u274c</span><span class="y">'+q+' ?</span></div>' +
+          '</div>';
+      }}).join('') + '</div>';
+    }} else if(otherTab === 'issues') {{
+      const matches = filterIssues(fl);
+      count = matches.length;
+      if(count === 0) return;
+      sectionHtml = '<div class="issue-grid">' + matches.slice(0, 6).map(i => {{
+        const tags = i.labels.slice(0,6).map(l => {{
+          let cls = 'label-tag';
+          if(l.startsWith('nip-')||l.startsWith('nip ')) cls += ' nip';
+          else if(l.startsWith('kind')) cls += ' kind';
+          return '<span class="'+cls+'">'+esc(l)+'</span>';
+        }}).join('');
+        return '<a class="issue-card" href="'+ISSUE_BASE+i.n+'" target="_blank" rel="noopener">' +
+          '<div class="issue-title">'+esc(i.t)+'</div>' +
+          '<div class="issue-meta">' +
+          '<span class="label-tag cat">'+esc(i.cat)+'</span>' +
+          tags +
+          '<span class="issue-num">#'+i.n+'</span>' +
+          '</div></a>';
+      }}).join('') + '</div>';
+    }} else if(otherTab === 'apps') {{
+      const matches = filterApps(fl);
+      count = matches.length;
+      if(count === 0) return;
+      sectionHtml = '<div class="app-grid">' + matches.slice(0, 6).map(a => {{
+        const totalY = a.trackers.reduce((s,t) => s+t.cells.filter(c=>c==='y').length, 0);
+        const totalN = a.trackers.reduce((s,t) => s+t.cells.filter(c=>c==='n').length, 0);
+        return '<div class="app-card" data-app="'+esc(a.name)+'">' +
+          '<div class="app-name">'+esc(a.name)+'</div>' +
+          '<div class="app-meta">'+a.trackers.length+' trackers \\u00b7 '+
+          '<span style="color:var(--green)">'+totalY+'\\u2705</span> '+
+          '<span style="color:var(--red)">'+totalN+'\\u274c</span></div>' +
+          '</div>';
+      }}).join('') + '</div>';
+    }}
+
+    const tabLabel = otherTab.charAt(0).toUpperCase() + otherTab.slice(1);
+    html += '<div class="cross-tab-section">' +
+      '<div class="cross-tab-header" onclick="switchToTab(\\x27'+otherTab+'\\x27)">' +
+      'Also in '+tabLabel+' <span class="cross-tab-count">'+count+'</span> \\u2192</div>' +
+      sectionHtml + '</div>';
+  }});
+
+  crossEl.innerHTML = html;
+}}
+
+function switchToTab(tab) {{
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+  document.querySelector('.tab[data-tab="'+tab+'"]').classList.add('active');
+  document.getElementById('p-'+tab).classList.add('active');
+  const val = document.getElementById('search').value;
+  renderCrossTabResults(val);
+}}
+
 // ── Search ──
 let searchTimeout;
 document.getElementById('search').addEventListener('input', e => {{
@@ -1012,6 +1163,7 @@ document.getElementById('search').addEventListener('input', e => {{
     renderTrackers(val);
     renderApps(val);
     renderIssues(val);
+    renderCrossTabResults(val);
   }}, 200);
 }});
 
