@@ -1,0 +1,911 @@
+#!/usr/bin/env python3
+"""Build the Nostrability interoperability dashboard.
+
+Fetches all open issues from nostrability/nostrability via the `gh` CLI,
+parses tracker tables, categorizes non-tracker issues, and generates a
+self-contained HTML dashboard at _site/index.html.
+
+Dependencies: Python 3.10+ stdlib only. Requires `gh` CLI authenticated.
+"""
+
+import json
+import os
+import re
+import subprocess
+import sys
+from datetime import datetime, timezone
+
+REPO = "nostrability/nostrability"
+ISSUE_URL_BASE = f"https://github.com/{REPO}/issues/"
+
+# ── Fetching ──────────────────────────────────────────────────────────────────
+
+def fetch_issues():
+    """Fetch all open issues via gh CLI."""
+    cmd = [
+        "gh", "issue", "list",
+        "-R", REPO,
+        "--state", "open",
+        "--limit", "500",
+        "--json", "number,title,labels,body,createdAt,updatedAt",
+    ]
+    result = subprocess.run(cmd, capture_output=True, text=True)
+    if result.returncode != 0:
+        print(f"ERROR: gh issue list failed: {result.stderr}", file=sys.stderr)
+        sys.exit(1)
+    issues = json.loads(result.stdout)
+    print(f"Fetched {len(issues)} open issues")
+    return issues
+
+
+# ── Table Parsing ─────────────────────────────────────────────────────────────
+
+def parse_status(cell):
+    """Normalize a table cell to a status code: y, n, ?, p, or empty."""
+    cell = cell.strip()
+    if not cell:
+        return ""
+    if "✅" in cell:
+        if "partial" in cell.lower() or "(" in cell:
+            return "p"
+        return "y"
+    if "❌" in cell:
+        return "n"
+    if cell == "?":
+        return "?"
+    low = cell.lower()
+    if low in ("yes", "y"):
+        return "y"
+    if low in ("no", "n"):
+        return "n"
+    if low in ("partial", "in progress", "wip"):
+        return "p"
+    # If it's descriptive text (a comment), treat as partial/noted
+    if len(cell) > 2:
+        return "p"
+    return ""
+
+
+def strip_md_link(text):
+    """Extract display text from markdown link: [Text](url) -> Text."""
+    m = re.match(r'\[([^\]]+)\]\([^)]*\)', text.strip())
+    if m:
+        return m.group(1).strip()
+    # Also handle bold: **text** -> text
+    text = re.sub(r'\*\*([^*]+)\*\*', r'\1', text)
+    return text.strip()
+
+
+def parse_tracker_table(body, issue_number):
+    """Parse markdown tables from an issue body. Returns (headers, rows) or None."""
+    if not body:
+        return None
+
+    lines = body.split('\n')
+    tables = []
+    i = 0
+    while i < len(lines):
+        line = lines[i].strip()
+        # Detect separator row: must have at least 2 cells of dashes
+        # Handles: ---|---, :---:|:---:, ----|----, etc.
+        if re.match(r'^[\s|]*:?-{2,}:?[\s|]*(\|[\s]*:?-{2,}:?[\s|]*)+$', line):
+            # The header is the line before
+            if i > 0:
+                header_line = lines[i - 1].strip()
+                sep_line = line
+
+                # Parse header — strip leading/trailing empty cells from pipes
+                header_cells = [c.strip() for c in header_line.split('|')]
+                # Remove leading/trailing empty strings from | at edges
+                if header_cells and header_cells[0] == '':
+                    header_cells = header_cells[1:]
+                if header_cells and header_cells[-1] == '':
+                    header_cells = header_cells[:-1]
+                header_cells = [strip_md_link(c) for c in header_cells]
+
+                if len(header_cells) < 2:
+                    i += 1
+                    continue
+
+                # Parse data rows
+                rows = []
+                j = i + 1
+                while j < len(lines):
+                    row_line = lines[j].strip()
+                    if not row_line or '|' not in row_line:
+                        break
+                    row_cells = [c.strip() for c in row_line.split('|')]
+                    # Remove leading/trailing empty strings from | at edges
+                    if row_cells and row_cells[0] == '':
+                        row_cells = row_cells[1:]
+                    if row_cells and row_cells[-1] == '':
+                        row_cells = row_cells[:-1]
+
+                    if len(row_cells) < 1 or not row_cells[0].strip():
+                        print(f"  WARNING: Issue #{issue_number}: skipping malformed row: {row_line[:60]}")
+                        j += 1
+                        continue
+
+                    # Pad or truncate to match header length
+                    while len(row_cells) < len(header_cells):
+                        row_cells.append("")
+                    row_cells = row_cells[:len(header_cells)]
+
+                    app_name = strip_md_link(row_cells[0])
+                    if not app_name:
+                        j += 1
+                        continue
+
+                    cells = {}
+                    for k, h in enumerate(header_cells):
+                        if k == 0:
+                            continue  # skip app name column
+                        cells[h] = parse_status(row_cells[k])
+
+                    rows.append({"a": app_name, "c": cells})
+                    j += 1
+
+                if rows:
+                    tables.append({"headers": header_cells, "rows": rows})
+        i += 1
+
+    if not tables:
+        return None
+
+    # Use the first (usually only) table
+    t = tables[0]
+    return t["headers"], t["rows"]
+
+
+# ── App Name Normalization ────────────────────────────────────────────────────
+
+KNOWN_ALIASES = {
+    "nos": "Nos", "damus": "Damus", "amethyst": "Amethyst",
+    "primal": "Primal", "coracle": "Coracle", "nostrudel": "noStrudel",
+    "gossip": "Gossip", "snort": "Snort", "iris": "Iris",
+    "nostur": "Nostur", "yakihonne": "YakiHonne", "habla": "Habla",
+    "zapstream": "Zapstream", "highlighter": "Highlighter",
+    "notedeck": "Notedeck", "jumble": "Jumble", "ditto": "Ditto",
+    "shopstr": "ShopStr", "lume": "Lume", "flotilla": "Flotilla",
+    "fountain": "Fountain",
+}
+
+
+def normalize_app_name(name, seen):
+    """Normalize app name: dedup case-insensitive, apply known aliases."""
+    name = name.strip()
+    if not name:
+        return name
+
+    key = name.lower()
+
+    # Check if we've seen this app before (case-insensitive)
+    if key in seen:
+        return seen[key]
+
+    # Apply known aliases
+    if key in KNOWN_ALIASES:
+        canonical = KNOWN_ALIASES[key]
+    else:
+        canonical = name  # keep first-seen casing
+
+    seen[key] = canonical
+    return canonical
+
+
+# ── Issue Categorization ──────────────────────────────────────────────────────
+
+def get_labels(issue):
+    """Extract label name strings from an issue."""
+    return [l["name"] for l in issue.get("labels", [])]
+
+
+def categorize_issue(labels):
+    """Assign a category based on labels. Returns category string."""
+    label_set = {l.lower() for l in labels}
+
+    if "positive-interop" in label_set:
+        return "tracker"
+    if "relay" in label_set:
+        return "Relay Issues"
+    if "request-for-comment" in label_set:
+        return "RFCs"
+    if "best-practice" in label_set:
+        return "Best Practices"
+    if "nostrci" in label_set or "schemata" in label_set:
+        return "nostrCI / Schemata"
+    if "bug" in label_set or "pain" in label_set or "unhappy-path" in label_set or "unexpected-behavior" in label_set:
+        return "Bugs & Issues"
+    if "meta" in label_set:
+        return "Meta"
+    return "General"
+
+
+def extract_nip_labels(labels):
+    """Extract NIP-related labels."""
+    return [l for l in labels if l.lower().startswith("nip-") or l.lower().startswith("nip ")]
+
+
+def extract_kind_labels(labels):
+    """Extract kind-related labels."""
+    return [l for l in labels if l.lower().startswith("kind")]
+
+
+def extract_app_labels(labels):
+    """Extract app name labels (labels matching known app names)."""
+    known = {
+        "damus", "amethyst", "primal", "coracle", "nostrudel", "gossip",
+        "snort", "iris", "nostur", "yakihonne", "habla", "zapstream",
+        "highlighter", "notedeck", "jumble", "ditto", "shopstr", "lume",
+        "flotilla", "fountain", "njump", "alby", "ndk",
+    }
+    return [l for l in labels if l.lower() in known]
+
+
+# ── Main Processing ───────────────────────────────────────────────────────────
+
+def process_issues(issues):
+    """Process all issues into structured data."""
+    trackers = []
+    non_trackers = []
+    app_name_seen = {}  # lowercase -> canonical name
+
+    for issue in issues:
+        labels = get_labels(issue)
+        category = categorize_issue(labels)
+
+        if category == "tracker":
+            body = issue.get("body") or ""
+            result = parse_tracker_table(body, issue["number"])
+
+            if result:
+                headers, rows = result
+                # Normalize app names
+                for row in rows:
+                    row["a"] = normalize_app_name(row["a"], app_name_seen)
+
+                trackers.append({
+                    "n": issue["number"],
+                    "t": issue["title"],
+                    "l": [l for l in labels if l != "positive-interop"][:6],
+                    "h": headers[1:],  # skip app column
+                    "r": rows,
+                })
+            else:
+                print(f"  WARNING: Tracker #{issue['number']} has no parseable table")
+                # Still include as tracker but with no data
+                trackers.append({
+                    "n": issue["number"],
+                    "t": issue["title"],
+                    "l": [l for l in labels if l != "positive-interop"][:6],
+                    "h": [],
+                    "r": [],
+                })
+        else:
+            non_trackers.append({
+                "n": issue["number"],
+                "t": issue["title"],
+                "cat": category,
+                "labels": labels[:8],
+                "nips": extract_nip_labels(labels),
+                "kinds": extract_kind_labels(labels),
+                "apps": extract_app_labels(labels),
+                "created": issue.get("createdAt", ""),
+            })
+
+    # Sort trackers by issue number
+    trackers.sort(key=lambda t: t["n"])
+    # Sort non-trackers by issue number descending (newest first)
+    non_trackers.sort(key=lambda t: t["n"], reverse=True)
+
+    print(f"Parsed {len(trackers)} trackers, {len(non_trackers)} non-tracker issues")
+    return trackers, non_trackers
+
+
+# ── HTML Generation ───────────────────────────────────────────────────────────
+
+def render_dashboard(trackers, non_trackers):
+    """Generate the full self-contained HTML dashboard."""
+    build_time = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+
+    # Compute category counts for filter chips
+    cat_counts = {}
+    for nt in non_trackers:
+        cat = nt["cat"]
+        cat_counts[cat] = cat_counts.get(cat, 0) + 1
+
+    data_json = json.dumps(trackers, separators=(',', ':'))
+    issues_json = json.dumps(non_trackers, separators=(',', ':'))
+    cat_counts_json = json.dumps(cat_counts, separators=(',', ':'))
+
+    return f'''<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Nostrability — Interoperability Dashboard</title>
+<style>
+  :root {{
+    --bg: #0d1117; --surface: #161b22; --surface2: #21262d; --border: #30363d;
+    --text: #e6edf3; --text2: #8b949e; --accent: #58a6ff; --green: #3fb950;
+    --red: #f85149; --yellow: #d29922; --purple: #bc8cff;
+  }}
+  * {{ box-sizing: border-box; margin: 0; padding: 0; }}
+  body {{ font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif;
+    background: var(--bg); color: var(--text); line-height: 1.5; }}
+
+  .header {{ background: linear-gradient(135deg, #0d1117 0%, #161b22 100%);
+    border-bottom: 1px solid var(--border); padding: 2rem; text-align: center; }}
+  .header h1 {{ font-size: 2rem; font-weight: 700; margin-bottom: 0.5rem; }}
+  .header h1 span {{ color: var(--accent); }}
+  .header .subtitle {{ color: var(--text2); font-size: 0.95rem; }}
+  .header .build-time {{ color: var(--text2); font-size: 0.75rem; margin-top: 0.5rem; }}
+  .header .build-time a {{ color: var(--accent); text-decoration: none; }}
+  .header .build-time a:hover {{ text-decoration: underline; }}
+
+  .stats {{ display: flex; gap: 1rem; justify-content: center; flex-wrap: wrap;
+    margin: 1.5rem auto; max-width: 1000px; }}
+  .stat {{ background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+    padding: 1rem 1.5rem; min-width: 120px; text-align: center; }}
+  .stat .num {{ font-size: 1.8rem; font-weight: 700; }}
+  .stat .label {{ font-size: 0.8rem; color: var(--text2); text-transform: uppercase; letter-spacing: 0.05em; }}
+  .stat.green .num {{ color: var(--green); }}
+  .stat.red .num {{ color: var(--red); }}
+  .stat.yellow .num {{ color: var(--yellow); }}
+  .stat.purple .num {{ color: var(--purple); }}
+  .stat.blue .num {{ color: var(--accent); }}
+
+  .container {{ max-width: 1400px; margin: 0 auto; padding: 1.5rem; }}
+
+  .tabs {{ display: flex; gap: 0; border-bottom: 1px solid var(--border); margin-bottom: 1.5rem; }}
+  .tab {{ padding: 0.75rem 1.5rem; cursor: pointer; color: var(--text2); font-size: 0.9rem;
+    border-bottom: 2px solid transparent; transition: all 0.2s; user-select: none; }}
+  .tab:hover {{ color: var(--text); }}
+  .tab.active {{ color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }}
+  .tab .tab-count {{ font-size: 0.75rem; color: var(--text2); margin-left: 0.3rem; }}
+
+  .search-bar {{ margin-bottom: 1.5rem; }}
+  .search-bar input {{ width: 100%; padding: 0.75rem 1rem; background: var(--surface);
+    border: 1px solid var(--border); border-radius: 8px; color: var(--text); font-size: 0.95rem;
+    outline: none; transition: border-color 0.2s; }}
+  .search-bar input:focus {{ border-color: var(--accent); }}
+  .search-bar input::placeholder {{ color: var(--text2); }}
+
+  .panel {{ display: none; }}
+  .panel.active {{ display: block; }}
+
+  /* Filter chips */
+  .filter-chips {{ display: flex; gap: 0.5rem; flex-wrap: wrap; margin-bottom: 1rem; }}
+  .chip {{ padding: 0.3rem 0.75rem; border-radius: 999px; font-size: 0.8rem; cursor: pointer;
+    background: var(--surface); border: 1px solid var(--border); color: var(--text2);
+    transition: all 0.2s; user-select: none; }}
+  .chip:hover {{ border-color: var(--accent); color: var(--text); }}
+  .chip.active {{ background: var(--accent); color: #fff; border-color: var(--accent); }}
+  .chip .chip-count {{ font-size: 0.7rem; opacity: 0.8; margin-left: 0.2rem; }}
+
+  /* Tracker cards */
+  .tracker-grid {{ display: grid; grid-template-columns: repeat(auto-fill, minmax(400px, 1fr)); gap: 1rem; }}
+  .tracker-card {{ background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+    padding: 1.25rem; cursor: pointer; transition: all 0.2s; }}
+  .tracker-card:hover {{ border-color: var(--accent); transform: translateY(-1px); }}
+  .tracker-card .card-header {{ display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 0.75rem; }}
+  .tracker-card .card-title {{ font-weight: 600; font-size: 0.95rem; line-height: 1.3; }}
+  .tracker-card .card-num {{ color: var(--text2); font-size: 0.8rem; white-space: nowrap; margin-left: 0.5rem; }}
+  .tracker-card .card-labels {{ display: flex; gap: 0.3rem; flex-wrap: wrap; margin-bottom: 0.75rem; }}
+  .label-tag {{ font-size: 0.7rem; padding: 0.15rem 0.5rem; border-radius: 999px;
+    background: var(--surface2); color: var(--text2); border: 1px solid var(--border); }}
+  .label-tag.nip {{ border-color: var(--accent); color: var(--accent); }}
+  .label-tag.kind {{ border-color: var(--purple); color: var(--purple); }}
+  .label-tag.app {{ border-color: var(--green); color: var(--green); }}
+  .label-tag.cat {{ border-color: var(--yellow); color: var(--yellow); }}
+  .tracker-card .bar-container {{ display: flex; height: 8px; border-radius: 4px; overflow: hidden; background: var(--surface2); }}
+  .tracker-card .bar-yes {{ background: var(--green); }}
+  .tracker-card .bar-no {{ background: var(--red); }}
+  .tracker-card .bar-unk {{ background: var(--yellow); }}
+  .tracker-card .bar-other {{ background: var(--purple); }}
+  .tracker-card .bar-stats {{ display: flex; gap: 1rem; margin-top: 0.5rem; font-size: 0.75rem; color: var(--text2); }}
+  .tracker-card .bar-stats span.g {{ color: var(--green); }}
+  .tracker-card .bar-stats span.r {{ color: var(--red); }}
+  .tracker-card .bar-stats span.y {{ color: var(--yellow); }}
+
+  /* Detail overlay */
+  .detail-overlay {{ display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.7);
+    z-index: 100; justify-content: center; align-items: flex-start; padding: 2rem; overflow-y: auto; }}
+  .detail-overlay.open {{ display: flex; }}
+  .detail-panel {{ background: var(--surface); border: 1px solid var(--border); border-radius: 16px;
+    max-width: 900px; width: 100%; padding: 2rem; position: relative; margin-top: 2rem; }}
+  .detail-panel .close-btn {{ position: absolute; top: 1rem; right: 1rem; background: none;
+    border: none; color: var(--text2); font-size: 1.5rem; cursor: pointer; }}
+  .detail-panel .close-btn:hover {{ color: var(--text); }}
+  .detail-panel h2 {{ font-size: 1.3rem; margin-bottom: 0.5rem; padding-right: 2rem; }}
+  .detail-panel .issue-link {{ color: var(--accent); text-decoration: none; font-size: 0.85rem; }}
+  .detail-panel .issue-link:hover {{ text-decoration: underline; }}
+
+  .detail-table {{ width: 100%; border-collapse: collapse; margin-top: 1rem; font-size: 0.85rem; }}
+  .detail-table th {{ text-align: left; padding: 0.5rem 0.75rem; border-bottom: 2px solid var(--border);
+    color: var(--text2); font-weight: 600; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.03em; }}
+  .detail-table td {{ padding: 0.5rem 0.75rem; border-bottom: 1px solid var(--border); }}
+  .detail-table tr:hover td {{ background: var(--surface2); }}
+  .cell-y {{ color: var(--green); font-weight: 600; }}
+  .cell-n {{ color: var(--red); }}
+  .cell-q {{ color: var(--yellow); }}
+  .cell-p {{ color: var(--purple); font-size: 0.8rem; }}
+
+  /* App cards */
+  .app-grid {{ display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 1rem; }}
+  .app-card {{ background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+    padding: 1.25rem; transition: all 0.2s; cursor: pointer; }}
+  .app-card:hover {{ border-color: var(--accent); }}
+  .app-card .app-name {{ font-weight: 700; font-size: 1.1rem; margin-bottom: 0.25rem; }}
+  .app-card .app-meta {{ color: var(--text2); font-size: 0.8rem; margin-bottom: 0.75rem; }}
+  .app-card .app-trackers {{ display: flex; flex-direction: column; gap: 0.3rem; }}
+  .app-tracker-row {{ display: flex; justify-content: space-between; align-items: center;
+    font-size: 0.8rem; padding: 0.25rem 0; }}
+  .app-tracker-row .tracker-name {{ color: var(--text2); flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }}
+  .app-tracker-row .tracker-dots {{ display: flex; gap: 3px; }}
+  .dot {{ width: 10px; height: 10px; border-radius: 2px; }}
+  .dot-y {{ background: var(--green); }}
+  .dot-n {{ background: var(--red); }}
+  .dot-q {{ background: var(--yellow); }}
+  .dot-p {{ background: var(--purple); }}
+  .dot-e {{ background: var(--surface2); }}
+
+  /* Issue cards */
+  .issue-grid {{ display: grid; grid-template-columns: repeat(auto-fill, minmax(400px, 1fr)); gap: 0.75rem; }}
+  .issue-card {{ background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
+    padding: 1rem 1.25rem; transition: all 0.2s; text-decoration: none; color: var(--text); display: block; }}
+  .issue-card:hover {{ border-color: var(--accent); transform: translateY(-1px); }}
+  .issue-card .issue-title {{ font-weight: 600; font-size: 0.9rem; margin-bottom: 0.5rem; line-height: 1.3; }}
+  .issue-card .issue-meta {{ display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center; }}
+  .issue-card .issue-num {{ color: var(--text2); font-size: 0.75rem; }}
+
+  /* Sort controls */
+  .sort-controls {{ display: flex; gap: 0.5rem; align-items: center; margin-bottom: 1rem; font-size: 0.8rem; color: var(--text2); }}
+  .sort-btn {{ padding: 0.2rem 0.6rem; border-radius: 6px; cursor: pointer; background: var(--surface);
+    border: 1px solid var(--border); color: var(--text2); font-size: 0.8rem; transition: all 0.2s; }}
+  .sort-btn:hover {{ border-color: var(--accent); color: var(--text); }}
+  .sort-btn.active {{ background: var(--accent); color: #fff; border-color: var(--accent); }}
+
+  /* Matrix */
+  .matrix-container {{ overflow-x: auto; }}
+  .matrix-table {{ border-collapse: collapse; font-size: 0.75rem; }}
+  .matrix-table th {{ padding: 0.3rem 0.5rem; border: 1px solid var(--border); background: var(--surface2);
+    font-weight: 600; white-space: nowrap; position: sticky; top: 0; z-index: 2; }}
+  .matrix-table th.rotated {{ writing-mode: vertical-lr; text-orientation: mixed; transform: rotate(180deg);
+    height: 120px; font-size: 0.7rem; padding: 0.3rem 0.2rem; }}
+  .matrix-table th.app-header {{ position: sticky; left: 0; z-index: 3; background: var(--surface2);
+    min-width: 120px; text-align: left; }}
+  .matrix-table td {{ padding: 0.3rem; border: 1px solid var(--border); text-align: center;
+    width: 28px; height: 28px; cursor: pointer; }}
+  .matrix-table td.app-cell {{ position: sticky; left: 0; background: var(--surface); text-align: left;
+    padding: 0.3rem 0.5rem; font-weight: 500; white-space: nowrap; z-index: 1; }}
+  .m-y {{ background: rgba(63,185,80,0.25); }}
+  .m-n {{ background: rgba(248,81,73,0.15); }}
+  .m-q {{ background: rgba(210,153,34,0.2); }}
+  .m-p {{ background: rgba(188,140,255,0.15); }}
+
+  .empty-state {{ text-align: center; padding: 3rem; color: var(--text2); }}
+
+  @media (max-width: 600px) {{
+    .tracker-grid, .app-grid, .issue-grid {{ grid-template-columns: 1fr; }}
+    .stats {{ gap: 0.5rem; }}
+    .stat {{ min-width: 100px; padding: 0.75rem; }}
+    .stat .num {{ font-size: 1.3rem; }}
+    .tabs {{ overflow-x: auto; }}
+  }}
+</style>
+</head>
+<body>
+<div class="header">
+  <h1><span>nostrability</span> interoperability dashboard</h1>
+  <p class="subtitle">Live overview of Nostr app compatibility across NIPs and protocols</p>
+  <div class="stats" id="stats-bar"></div>
+  <p class="build-time">Last updated: {build_time} · <a href="https://github.com/{REPO}">GitHub</a></p>
+</div>
+
+<div class="container">
+  <div class="tabs" id="tab-bar">
+    <div class="tab active" data-tab="trackers">Trackers <span class="tab-count" id="tc-trackers"></span></div>
+    <div class="tab" data-tab="apps">Apps <span class="tab-count" id="tc-apps"></span></div>
+    <div class="tab" data-tab="issues">Issues <span class="tab-count" id="tc-issues"></span></div>
+    <div class="tab" data-tab="matrix">Matrix</div>
+  </div>
+
+  <div class="search-bar">
+    <input type="text" id="search" placeholder="Search trackers, apps, NIPs, or issues..." />
+  </div>
+
+  <div class="panel active" id="p-trackers">
+    <div class="tracker-grid" id="tracker-grid"></div>
+  </div>
+
+  <div class="panel" id="p-apps">
+    <div class="sort-controls">
+      Sort:
+      <span class="sort-btn active" data-sort="trackers">Most trackers</span>
+      <span class="sort-btn" data-sort="yes">Most &#x2705;</span>
+      <span class="sort-btn" data-sort="alpha">A-Z</span>
+    </div>
+    <div class="app-grid" id="app-grid"></div>
+  </div>
+
+  <div class="panel" id="p-issues">
+    <div class="filter-chips" id="issue-chips"></div>
+    <div class="issue-grid" id="issue-grid"></div>
+  </div>
+
+  <div class="panel" id="p-matrix">
+    <div class="matrix-container" id="matrix-container"></div>
+  </div>
+</div>
+
+<div class="detail-overlay" id="detail-overlay">
+  <div class="detail-panel">
+    <button class="close-btn" onclick="closeDetail()">&times;</button>
+    <h2 id="detail-title"></h2>
+    <a class="issue-link" id="detail-link" href="#" target="_blank">View on GitHub &#x2192;</a>
+    <table class="detail-table" id="detail-table"></table>
+  </div>
+</div>
+
+<script>
+const DATA = {data_json};
+const ISSUES = {issues_json};
+const CAT_COUNTS = {cat_counts_json};
+const ISSUE_BASE = "{ISSUE_URL_BASE}";
+
+// ── Stats ──
+let sYes=0, sNo=0, sUnk=0;
+DATA.forEach(t => t.r.forEach(r => Object.values(r.c).forEach(v => {{
+  if(v==='y') sYes++; else if(v==='n') sNo++; else if(v==='?') sUnk++;
+}})));
+const appSet = new Set();
+DATA.forEach(t => t.r.forEach(r => appSet.add(r.a.toLowerCase())));
+
+document.getElementById('stats-bar').innerHTML =
+  '<div class="stat blue"><div class="num">'+DATA.length+'</div><div class="label">Trackers</div></div>' +
+  '<div class="stat purple"><div class="num">'+appSet.size+'</div><div class="label">Apps</div></div>' +
+  '<div class="stat green"><div class="num">'+sYes+'</div><div class="label">Verified</div></div>' +
+  '<div class="stat red"><div class="num">'+sNo+'</div><div class="label">Missing</div></div>' +
+  '<div class="stat yellow"><div class="num">'+sUnk+'</div><div class="label">Unknown</div></div>' +
+  '<div class="stat"><div class="num">'+ISSUES.length+'</div><div class="label">Issues</div></div>';
+
+document.getElementById('tc-trackers').textContent = '(' + DATA.length + ')';
+document.getElementById('tc-apps').textContent = '(' + appSet.size + ')';
+document.getElementById('tc-issues').textContent = '(' + ISSUES.length + ')';
+
+// ── Tabs ──
+document.querySelectorAll('.tab').forEach(tab => {{
+  tab.addEventListener('click', () => {{
+    document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+    document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+    tab.classList.add('active');
+    document.getElementById('p-' + tab.dataset.tab).classList.add('active');
+  }});
+}});
+
+// ── Escape HTML ──
+function esc(s) {{ const d = document.createElement('div'); d.textContent = s; return d.innerHTML; }}
+
+// ── Tracker Rendering ──
+function renderTrackers(filter) {{
+  const grid = document.getElementById('tracker-grid');
+  const fl = (filter||'').toLowerCase();
+  const filtered = DATA.filter(t => {{
+    if(!fl) return true;
+    return t.t.toLowerCase().includes(fl) || t.l.some(l => l.toLowerCase().includes(fl))
+      || t.r.some(r => r.a.toLowerCase().includes(fl));
+  }});
+
+  if(!filtered.length) {{ grid.innerHTML = '<div class="empty-state">No trackers match your search</div>'; return; }}
+
+  grid.innerHTML = filtered.map(t => {{
+    let y=0,n=0,q=0,p=0;
+    t.r.forEach(r => Object.values(r.c).forEach(v => {{
+      if(v==='y') y++; else if(v==='n') n++; else if(v==='?') q++; else if(v==='p') p++;
+    }}));
+    const total = y+n+q+p || 1;
+    const labels = t.l.slice(0,4).map(l => {{
+      let cls = 'label-tag';
+      if(l.startsWith('nip-')||l.startsWith('nip ')) cls += ' nip';
+      else if(l.startsWith('kind')) cls += ' kind';
+      return '<span class="'+cls+'">'+esc(l)+'</span>';
+    }}).join('');
+    const title = esc(t.t.replace(/positive interoperability( tracker)?/gi,'').replace(/tracker/gi,'').trim());
+    return '<div class="tracker-card" onclick="openDetail('+t.n+')">' +
+      '<div class="card-header"><span class="card-title">'+title+'</span>' +
+      '<span class="card-num">#'+t.n+' \\u00b7 '+t.r.length+' apps</span></div>' +
+      '<div class="card-labels">'+labels+'</div>' +
+      '<div class="bar-container">' +
+      '<div class="bar-yes" style="width:'+(y/total*100)+'%"></div>' +
+      '<div class="bar-no" style="width:'+(n/total*100)+'%"></div>' +
+      '<div class="bar-unk" style="width:'+(q/total*100)+'%"></div>' +
+      '<div class="bar-other" style="width:'+(p/total*100)+'%"></div>' +
+      '</div>' +
+      '<div class="bar-stats"><span class="g">'+y+' \\u2705</span><span class="r">'+n+' \\u274c</span><span class="y">'+q+' ?</span></div>' +
+      '</div>';
+  }}).join('');
+}}
+
+// ── App Rendering ──
+let appSort = 'trackers';
+function buildAppMap() {{
+  const appMap = {{}};
+  DATA.forEach(t => t.r.forEach(r => {{
+    const key = r.a.toLowerCase();
+    if(!appMap[key]) appMap[key] = {{name: r.a, trackers: []}};
+    const vals = Object.values(r.c);
+    appMap[key].trackers.push({{
+      n: t.n, title: t.t.replace(/positive interoperability( tracker)?/gi,'').replace(/tracker/gi,'').trim(),
+      cells: vals
+    }});
+  }}));
+  return appMap;
+}}
+
+function renderApps(filter) {{
+  const grid = document.getElementById('app-grid');
+  const fl = (filter||'').toLowerCase();
+  const appMap = buildAppMap();
+
+  let apps = Object.values(appMap);
+  if(fl) apps = apps.filter(a => a.name.toLowerCase().includes(fl) ||
+    a.trackers.some(t => t.title.toLowerCase().includes(fl)));
+
+  if(appSort === 'trackers') apps.sort((a,b) => b.trackers.length - a.trackers.length);
+  else if(appSort === 'yes') apps.sort((a,b) =>
+    b.trackers.reduce((s,t) => s+t.cells.filter(c=>c==='y').length,0) -
+    a.trackers.reduce((s,t) => s+t.cells.filter(c=>c==='y').length,0));
+  else if(appSort === 'alpha') apps.sort((a,b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase()));
+
+  if(!apps.length) {{ grid.innerHTML = '<div class="empty-state">No apps match your search</div>'; return; }}
+
+  grid.innerHTML = apps.slice(0,100).map(a => {{
+    const totalY = a.trackers.reduce((s,t) => s+t.cells.filter(c=>c==='y').length, 0);
+    const totalN = a.trackers.reduce((s,t) => s+t.cells.filter(c=>c==='n').length, 0);
+    const totalQ = a.trackers.reduce((s,t) => s+t.cells.filter(c=>c==='?').length, 0);
+
+    const rows = a.trackers.slice(0,8).map(t => {{
+      const dots = t.cells.slice(0,8).map(c =>
+        '<div class="dot dot-'+(c==='y'?'y':c==='n'?'n':c==='?'?'q':c==='p'?'p':'e')+'"></div>'
+      ).join('');
+      return '<div class="app-tracker-row"><span class="tracker-name">#'+t.n+' '+esc(t.title)+'</span>' +
+        '<span class="tracker-dots">'+dots+'</span></div>';
+    }}).join('');
+
+    return '<div class="app-card" onclick="openAppDetail(\''+a.name.replace(/'/g,"\\\\'")+'\')">' +
+      '<div class="app-name">'+esc(a.name)+'</div>' +
+      '<div class="app-meta">'+a.trackers.length+' trackers \\u00b7 '+
+      '<span style="color:var(--green)">'+totalY+'\\u2705</span> '+
+      '<span style="color:var(--red)">'+totalN+'\\u274c</span> '+
+      '<span style="color:var(--yellow)">'+totalQ+'?</span></div>' +
+      '<div class="app-trackers">'+rows+'</div>' +
+      (a.trackers.length > 8 ? '<div style="color:var(--text2);font-size:0.75rem;margin-top:0.3rem">+'+(a.trackers.length-8)+' more...</div>' : '') +
+      '</div>';
+  }}).join('');
+}}
+
+// Sort buttons
+document.querySelectorAll('.sort-btn').forEach(btn => {{
+  btn.addEventListener('click', () => {{
+    document.querySelectorAll('.sort-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    appSort = btn.dataset.sort;
+    renderApps(document.getElementById('search').value);
+  }});
+}});
+
+// ── Issue Rendering ──
+let activeCategory = null;
+function renderIssueChips() {{
+  const chips = document.getElementById('issue-chips');
+  const cats = Object.entries(CAT_COUNTS).filter(([c]) => c !== 'Meta').sort((a,b) => b[1]-a[1]);
+  chips.innerHTML = '<span class="chip'+(activeCategory===null?' active':'')+'" data-cat="all">All <span class="chip-count">'+ISSUES.filter(i=>i.cat!=='Meta').length+'</span></span>' +
+    cats.map(([cat, count]) =>
+      '<span class="chip'+(activeCategory===cat?' active':'')+'" data-cat="'+esc(cat)+'">'+esc(cat)+' <span class="chip-count">'+count+'</span></span>'
+    ).join('');
+
+  chips.querySelectorAll('.chip').forEach(chip => {{
+    chip.addEventListener('click', () => {{
+      const cat = chip.dataset.cat;
+      activeCategory = cat === 'all' ? null : cat;
+      renderIssueChips();
+      renderIssues(document.getElementById('search').value);
+    }});
+  }});
+}}
+
+function renderIssues(filter) {{
+  const grid = document.getElementById('issue-grid');
+  const fl = (filter||'').toLowerCase();
+  let filtered = ISSUES.filter(i => i.cat !== 'Meta');
+
+  if(activeCategory) filtered = filtered.filter(i => i.cat === activeCategory);
+  if(fl) filtered = filtered.filter(i =>
+    i.t.toLowerCase().includes(fl) ||
+    i.labels.some(l => l.toLowerCase().includes(fl)) ||
+    String(i.n).includes(fl)
+  );
+
+  if(!filtered.length) {{ grid.innerHTML = '<div class="empty-state">No issues match your filter</div>'; return; }}
+
+  grid.innerHTML = filtered.slice(0, 200).map(i => {{
+    const tags = i.labels.slice(0,6).map(l => {{
+      let cls = 'label-tag';
+      if(l.startsWith('nip-')||l.startsWith('nip ')) cls += ' nip';
+      else if(l.startsWith('kind')) cls += ' kind';
+      else if(l === i.cat.toLowerCase() || l === 'positive-interop') cls += ' cat';
+      return '<span class="'+cls+'">'+esc(l)+'</span>';
+    }}).join('');
+    return '<a class="issue-card" href="'+ISSUE_BASE+i.n+'" target="_blank" rel="noopener">' +
+      '<div class="issue-title">'+esc(i.t)+'</div>' +
+      '<div class="issue-meta">' +
+      '<span class="label-tag cat">'+esc(i.cat)+'</span>' +
+      tags +
+      '<span class="issue-num">#'+i.n+'</span>' +
+      '</div></a>';
+  }}).join('');
+}}
+
+// ── Matrix Rendering ──
+function renderMatrix() {{
+  const container = document.getElementById('matrix-container');
+  const appCount = {{}};
+  DATA.forEach(t => t.r.forEach(r => {{
+    const k = r.a.toLowerCase();
+    appCount[k] = (appCount[k]||0) + 1;
+  }}));
+  const topApps = Object.entries(appCount).sort((a,b)=>b[1]-a[1]).slice(0,30).map(e=>e[0]);
+
+  let html = '<table class="matrix-table"><thead><tr><th class="app-header">App</th>';
+  DATA.forEach(t => {{
+    const short = esc(t.t.replace(/positive interoperability( tracker)?/gi,'')
+      .replace(/tracker/gi,'').trim());
+    html += '<th class="rotated" title="#'+t.n+': '+esc(t.t)+'">#'+t.n+'</th>';
+  }});
+  html += '</tr></thead><tbody>';
+
+  topApps.forEach(appKey => {{
+    let displayName = appKey;
+    for(const t of DATA) {{
+      for(const r of t.r) {{
+        if(r.a.toLowerCase() === appKey) {{ displayName = r.a; break; }}
+      }}
+      if(displayName !== appKey) break;
+    }}
+
+    html += '<tr><td class="app-cell">'+esc(displayName)+'</td>';
+    DATA.forEach(t => {{
+      const row = t.r.find(r => r.a.toLowerCase() === appKey);
+      if(!row) {{ html += '<td></td>'; return; }}
+      const vals = Object.values(row.c);
+      const y = vals.filter(v=>v==='y').length;
+      const n = vals.filter(v=>v==='n').length;
+      const q = vals.filter(v=>v==='?').length;
+      const tip = esc(displayName)+' \\u00d7 #'+t.n+': '+y+'\\u2705 '+n+'\\u274c '+q+'?';
+      const link = ISSUE_BASE+t.n;
+      if(y > 0 && n === 0 && q === 0) html += '<td class="m-y" title="'+tip+'" onclick="window.open(\''+link+'\')">\\u2705</td>';
+      else if(n > 0 && y === 0) html += '<td class="m-n" title="'+tip+'" onclick="window.open(\''+link+'\')">\\u274c</td>';
+      else if(q > 0 && y === 0 && n === 0) html += '<td class="m-q" title="'+tip+'" onclick="window.open(\''+link+'\')">?</td>';
+      else if(y > 0) html += '<td class="m-p" title="'+tip+'" onclick="window.open(\''+link+'\')">\\u25d0</td>';
+      else html += '<td></td>';
+    }});
+    html += '</tr>';
+  }});
+
+  html += '</tbody></table>';
+  container.innerHTML = html;
+}}
+
+// ── Detail Overlays ──
+function openDetail(num) {{
+  const t = DATA.find(d => d.n === num);
+  if(!t) return;
+  document.getElementById('detail-title').textContent = '#' + t.n + ' ' + t.t;
+  document.getElementById('detail-link').href = ISSUE_BASE + t.n;
+
+  let html = '<thead><tr><th>App</th>';
+  t.h.forEach(h => html += '<th>'+esc(h)+'</th>');
+  html += '</tr></thead><tbody>';
+  t.r.forEach(r => {{
+    html += '<tr><td><strong>'+esc(r.a)+'</strong></td>';
+    t.h.forEach(h => {{
+      const v = r.c[h] || '';
+      if(v==='y') html += '<td class="cell-y">\\u2705</td>';
+      else if(v==='n') html += '<td class="cell-n">\\u274c</td>';
+      else if(v==='?') html += '<td class="cell-q">?</td>';
+      else if(v==='p') html += '<td class="cell-p">\\u25d0</td>';
+      else html += '<td></td>';
+    }});
+    html += '</tr>';
+  }});
+  html += '</tbody>';
+  document.getElementById('detail-table').innerHTML = html;
+  document.getElementById('detail-overlay').classList.add('open');
+}}
+
+function openAppDetail(name) {{
+  const appMap = buildAppMap();
+  const key = name.toLowerCase();
+  const app = appMap[key];
+  if(!app) return;
+
+  document.getElementById('detail-title').textContent = app.name + ' — Tracker Details';
+  document.getElementById('detail-link').href = ISSUE_BASE;
+  document.getElementById('detail-link').textContent = 'Browse all issues \\u2192';
+
+  let html = '<thead><tr><th>Tracker</th><th>Status</th></tr></thead><tbody>';
+  app.trackers.forEach(t => {{
+    const y = t.cells.filter(c=>c==='y').length;
+    const n = t.cells.filter(c=>c==='n').length;
+    const q = t.cells.filter(c=>c==='?').length;
+    let status = '';
+    if(y > 0 && n === 0 && q === 0) status = '<span class="cell-y">\\u2705 Full support</span>';
+    else if(n > 0 && y === 0) status = '<span class="cell-n">\\u274c Not supported</span>';
+    else if(y > 0 && n > 0) status = '<span class="cell-p">\\u25d0 Partial</span>';
+    else if(q > 0) status = '<span class="cell-q">? Unknown</span>';
+    else status = '<span style="color:var(--text2)">\\u2014</span>';
+    html += '<tr><td><a href="'+ISSUE_BASE+t.n+'" target="_blank" style="color:var(--accent);text-decoration:none">#'+t.n+' '+esc(t.title)+'</a></td><td>'+status+'</td></tr>';
+  }});
+  html += '</tbody>';
+  document.getElementById('detail-table').innerHTML = html;
+  document.getElementById('detail-overlay').classList.add('open');
+}}
+
+function closeDetail() {{
+  document.getElementById('detail-overlay').classList.remove('open');
+  document.getElementById('detail-link').textContent = 'View on GitHub \\u2192';
+}}
+
+document.getElementById('detail-overlay').addEventListener('click', e => {{
+  if(e.target.id === 'detail-overlay') closeDetail();
+}});
+
+// ── Search ──
+let searchTimeout;
+document.getElementById('search').addEventListener('input', e => {{
+  clearTimeout(searchTimeout);
+  searchTimeout = setTimeout(() => {{
+    const val = e.target.value;
+    renderTrackers(val);
+    renderApps(val);
+    renderIssues(val);
+  }}, 200);
+}});
+
+// ── Keyboard ──
+document.addEventListener('keydown', e => {{
+  if(e.key === 'Escape') closeDetail();
+}});
+
+// ── Init ──
+renderTrackers();
+renderApps();
+renderIssueChips();
+renderIssues();
+renderMatrix();
+</script>
+</body>
+</html>'''
+
+
+# ── Output ────────────────────────────────────────────────────────────────────
+
+def write_output(html):
+    """Write HTML to _site/index.html."""
+    os.makedirs("_site", exist_ok=True)
+    with open("_site/index.html", "w", encoding="utf-8") as f:
+        f.write(html)
+    print("Wrote _site/index.html")
+
+
+def main():
+    issues = fetch_issues()
+    trackers, non_trackers = process_issues(issues)
+    html = render_dashboard(trackers, non_trackers)
+    write_output(html)
+    print("Done!")
+
+
+if __name__ == "__main__":
+    main()
