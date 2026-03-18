@@ -472,7 +472,8 @@ def render_dashboard(trackers, non_trackers):
   .matrix-table th {{ padding: 0.3rem 0.5rem; border: 1px solid var(--border); background: var(--surface2);
     font-weight: 600; white-space: nowrap; position: sticky; top: 0; z-index: 2; }}
   .matrix-table th.rotated {{ writing-mode: vertical-lr; text-orientation: mixed; transform: rotate(180deg);
-    height: 120px; font-size: 0.7rem; padding: 0.3rem 0.2rem; }}
+    height: 260px; font-size: 0.65rem; padding: 0.3rem 0.2rem; white-space: nowrap;
+    cursor: default; max-width: 28px; }}
   .matrix-table th.app-header {{ position: sticky; left: 0; z-index: 3; background: var(--surface2);
     min-width: 120px; text-align: left; }}
   .matrix-table td {{ padding: 0.3rem; border: 1px solid var(--border); text-align: center;
@@ -483,6 +484,14 @@ def render_dashboard(trackers, non_trackers):
   .m-n {{ background: rgba(248,81,73,0.15); }}
   .m-q {{ background: rgba(210,153,34,0.2); }}
   .m-p {{ background: rgba(188,140,255,0.15); }}
+
+  /* Matrix filters */
+  .matrix-filters {{ margin-bottom: 1rem; }}
+  .matrix-filters .filter-section {{ margin-bottom: 0.75rem; }}
+  .matrix-filters .filter-label {{ font-size: 0.75rem; color: var(--text2); text-transform: uppercase;
+    letter-spacing: 0.05em; margin-bottom: 0.4rem; display: block; }}
+  .matrix-filters .filter-chips {{ display: flex; gap: 0.4rem; flex-wrap: wrap; }}
+  .matrix-col-hidden {{ display: none !important; }}
 
   .empty-state {{ text-align: center; padding: 3rem; color: var(--text2); }}
 
@@ -535,6 +544,7 @@ def render_dashboard(trackers, non_trackers):
   </div>
 
   <div class="panel" id="p-matrix">
+    <div class="matrix-filters" id="matrix-filters"></div>
     <div class="matrix-container" id="matrix-container"></div>
   </div>
 </div>
@@ -754,6 +764,114 @@ function renderIssues(filter) {{
 }}
 
 // ── Matrix Rendering ──
+let matrixVisibleCols = null; // null = all visible; Set of issue numbers when filtered
+
+function buildMatrixFilters() {{
+  const filtersEl = document.getElementById('matrix-filters');
+
+  // Collect all NIP labels across trackers
+  const nipMap = {{}};  // nip label -> [issue numbers]
+  DATA.forEach(t => {{
+    (t.l || []).forEach(l => {{
+      if(l.toLowerCase().startsWith('nip-') || l.toLowerCase().startsWith('nip ')) {{
+        const key = l.toLowerCase().replace(/\s+/g, '-');
+        if(!nipMap[key]) nipMap[key] = {{ label: l, issues: [] }};
+        nipMap[key].issues.push(t.n);
+      }}
+    }});
+  }});
+
+  const nipEntries = Object.entries(nipMap).sort((a,b) => {{
+    const na = parseInt(a[0].replace(/\D/g,''))||999;
+    const nb = parseInt(b[0].replace(/\D/g,''))||999;
+    return na - nb;
+  }});
+
+  let html = '<div class="filter-section">';
+  html += '<span class="filter-label">Filter columns by NIP</span>';
+  html += '<div class="filter-chips">';
+  html += '<span class="chip active" data-mfilter="all">All <span class="chip-count">'+DATA.length+'</span></span>';
+  html += '<span class="chip" data-mfilter="clear">None</span>';
+  nipEntries.forEach(([key, val]) => {{
+    html += '<span class="chip" data-mfilter="nip" data-nip="'+esc(key)+'" data-issues="'+val.issues.join(',')+'">'+esc(val.label)+' <span class="chip-count">'+val.issues.length+'</span></span>';
+  }});
+  // Add "unlabeled" chip for trackers with no NIP label
+  const labeledIssues = new Set();
+  nipEntries.forEach(([k,v]) => v.issues.forEach(n => labeledIssues.add(n)));
+  const unlabeled = DATA.filter(t => !labeledIssues.has(t.n));
+  if(unlabeled.length) {{
+    html += '<span class="chip" data-mfilter="nip" data-nip="unlabeled" data-issues="'+unlabeled.map(t=>t.n).join(',')+'">Other <span class="chip-count">'+unlabeled.length+'</span></span>';
+  }}
+  html += '</div></div>';
+
+  filtersEl.innerHTML = html;
+
+  // Click handlers
+  filtersEl.querySelectorAll('.chip').forEach(chip => {{
+    chip.addEventListener('click', () => {{
+      const mode = chip.dataset.mfilter;
+      if(mode === 'all') {{
+        matrixVisibleCols = null;
+        filtersEl.querySelectorAll('.chip').forEach(c => c.classList.remove('active'));
+        chip.classList.add('active');
+      }} else if(mode === 'clear') {{
+        matrixVisibleCols = new Set();
+        filtersEl.querySelectorAll('.chip').forEach(c => c.classList.remove('active'));
+        chip.classList.add('active');
+      }} else if(mode === 'nip') {{
+        // Toggle this NIP chip
+        const issueNums = chip.dataset.issues.split(',').map(Number);
+        const allChip = filtersEl.querySelector('[data-mfilter="all"]');
+        const clearChip = filtersEl.querySelector('[data-mfilter="clear"]');
+
+        // If currently "all", switch to only this NIP
+        if(matrixVisibleCols === null) {{
+          matrixVisibleCols = new Set(issueNums);
+          allChip.classList.remove('active');
+          clearChip.classList.remove('active');
+          chip.classList.add('active');
+        }} else {{
+          // Toggle: add or remove these issues
+          if(chip.classList.contains('active')) {{
+            issueNums.forEach(n => matrixVisibleCols.delete(n));
+            chip.classList.remove('active');
+          }} else {{
+            issueNums.forEach(n => matrixVisibleCols.add(n));
+            chip.classList.add('active');
+          }}
+          allChip.classList.remove('active');
+          clearChip.classList.remove('active');
+          // If all are now selected, switch back to "all"
+          if(matrixVisibleCols.size >= DATA.length) {{
+            matrixVisibleCols = null;
+            allChip.classList.add('active');
+            filtersEl.querySelectorAll('[data-mfilter="nip"]').forEach(c => c.classList.remove('active'));
+          }}
+          if(matrixVisibleCols && matrixVisibleCols.size === 0) {{
+            clearChip.classList.add('active');
+          }}
+        }}
+      }}
+      applyMatrixFilter();
+    }});
+  }});
+}}
+
+function applyMatrixFilter() {{
+  const container = document.getElementById('matrix-container');
+  DATA.forEach((t, idx) => {{
+    const colIdx = idx + 1; // +1 for app name column
+    const visible = matrixVisibleCols === null || matrixVisibleCols.has(t.n);
+    // Toggle header
+    const th = container.querySelector('th[data-col="'+colIdx+'"]');
+    if(th) th.classList.toggle('matrix-col-hidden', !visible);
+    // Toggle data cells
+    container.querySelectorAll('td[data-col="'+colIdx+'"]').forEach(td => {{
+      td.classList.toggle('matrix-col-hidden', !visible);
+    }});
+  }});
+}}
+
 function renderMatrix() {{
   const container = document.getElementById('matrix-container');
   const appCount = {{}};
@@ -764,10 +882,10 @@ function renderMatrix() {{
   const topApps = Object.entries(appCount).sort((a,b)=>b[1]-a[1]).slice(0,30).map(e=>e[0]);
 
   let html = '<table class="matrix-table"><thead><tr><th class="app-header">App</th>';
-  DATA.forEach(t => {{
+  DATA.forEach((t, idx) => {{
     const short = esc(t.t.replace(/positive interoperability( tracker)?/gi,'')
       .replace(/tracker/gi,'').trim());
-    html += '<th class="rotated" title="#'+t.n+': '+esc(t.t)+'">#'+t.n+'</th>';
+    html += '<th class="rotated" data-col="'+(idx+1)+'" title="'+esc(t.t)+'">'+short+'</th>';
   }});
   html += '</tr></thead><tbody>';
 
@@ -781,19 +899,19 @@ function renderMatrix() {{
     }}
 
     html += '<tr><td class="app-cell">'+esc(displayName)+'</td>';
-    DATA.forEach(t => {{
+    DATA.forEach((t, idx) => {{
       const row = t.r.find(r => r.a.toLowerCase() === appKey);
-      if(!row) {{ html += '<td></td>'; return; }}
+      if(!row) {{ html += '<td data-col="'+(idx+1)+'"></td>'; return; }}
       const vals = Object.values(row.c);
       const y = vals.filter(v=>v==='y').length;
       const n = vals.filter(v=>v==='n').length;
       const q = vals.filter(v=>v==='?').length;
-      const tip = esc(displayName)+' \\u00d7 #'+t.n+': '+y+'\\u2705 '+n+'\\u274c '+q+'?';
-      if(y > 0 && n === 0 && q === 0) html += '<td class="m-y" title="'+tip+'" data-issue="'+t.n+'">\\u2705</td>';
-      else if(n > 0 && y === 0) html += '<td class="m-n" title="'+tip+'" data-issue="'+t.n+'">\\u274c</td>';
-      else if(q > 0 && y === 0 && n === 0) html += '<td class="m-q" title="'+tip+'" data-issue="'+t.n+'">?</td>';
-      else if(y > 0) html += '<td class="m-p" title="'+tip+'" data-issue="'+t.n+'">\\u25d0</td>';
-      else html += '<td></td>';
+      const tip = esc(displayName)+' \\u00d7 '+esc(t.t.replace(/positive interoperability( tracker)?/gi,'').replace(/tracker/gi,'').trim())+': '+y+'\\u2705 '+n+'\\u274c '+q+'?';
+      if(y > 0 && n === 0 && q === 0) html += '<td class="m-y" title="'+tip+'" data-col="'+(idx+1)+'" data-issue="'+t.n+'">\\u2705</td>';
+      else if(n > 0 && y === 0) html += '<td class="m-n" title="'+tip+'" data-col="'+(idx+1)+'" data-issue="'+t.n+'">\\u274c</td>';
+      else if(q > 0 && y === 0 && n === 0) html += '<td class="m-q" title="'+tip+'" data-col="'+(idx+1)+'" data-issue="'+t.n+'">?</td>';
+      else if(y > 0) html += '<td class="m-p" title="'+tip+'" data-col="'+(idx+1)+'" data-issue="'+t.n+'">\\u25d0</td>';
+      else html += '<td data-col="'+(idx+1)+'"></td>';
     }});
     html += '</tr>';
   }});
@@ -805,6 +923,9 @@ function renderMatrix() {{
   container.querySelectorAll('td[data-issue]').forEach(td => {{
     td.addEventListener('click', () => window.open(ISSUE_BASE + td.dataset.issue));
   }});
+
+  // Build filter chips
+  buildMatrixFilters();
 }}
 
 // ── Detail Overlays ──
