@@ -673,7 +673,7 @@ function renderApps(filter) {{
         '<span class="tracker-dots">'+dots+'</span></div>';
     }}).join('');
 
-    return '<div class="app-card" onclick="openAppDetail(\''+a.name.replace(/'/g,"\\\\'")+'\')">' +
+    return '<div class="app-card" data-app="'+esc(a.name)+'">' +
       '<div class="app-name">'+esc(a.name)+'</div>' +
       '<div class="app-meta">'+a.trackers.length+' trackers \\u00b7 '+
       '<span style="color:var(--green)">'+totalY+'\\u2705</span> '+
@@ -693,6 +693,12 @@ document.querySelectorAll('.sort-btn').forEach(btn => {{
     appSort = btn.dataset.sort;
     renderApps(document.getElementById('search').value);
   }});
+}});
+
+// App card click delegation
+document.getElementById('app-grid').addEventListener('click', e => {{
+  const card = e.target.closest('.app-card');
+  if(card && card.dataset.app) openAppDetail(card.dataset.app);
 }});
 
 // ── Issue Rendering ──
@@ -783,11 +789,10 @@ function renderMatrix() {{
       const n = vals.filter(v=>v==='n').length;
       const q = vals.filter(v=>v==='?').length;
       const tip = esc(displayName)+' \\u00d7 #'+t.n+': '+y+'\\u2705 '+n+'\\u274c '+q+'?';
-      const link = ISSUE_BASE+t.n;
-      if(y > 0 && n === 0 && q === 0) html += '<td class="m-y" title="'+tip+'" onclick="window.open(\''+link+'\')">\\u2705</td>';
-      else if(n > 0 && y === 0) html += '<td class="m-n" title="'+tip+'" onclick="window.open(\''+link+'\')">\\u274c</td>';
-      else if(q > 0 && y === 0 && n === 0) html += '<td class="m-q" title="'+tip+'" onclick="window.open(\''+link+'\')">?</td>';
-      else if(y > 0) html += '<td class="m-p" title="'+tip+'" onclick="window.open(\''+link+'\')">\\u25d0</td>';
+      if(y > 0 && n === 0 && q === 0) html += '<td class="m-y" title="'+tip+'" data-issue="'+t.n+'">\\u2705</td>';
+      else if(n > 0 && y === 0) html += '<td class="m-n" title="'+tip+'" data-issue="'+t.n+'">\\u274c</td>';
+      else if(q > 0 && y === 0 && n === 0) html += '<td class="m-q" title="'+tip+'" data-issue="'+t.n+'">?</td>';
+      else if(y > 0) html += '<td class="m-p" title="'+tip+'" data-issue="'+t.n+'">\\u25d0</td>';
       else html += '<td></td>';
     }});
     html += '</tr>';
@@ -795,6 +800,11 @@ function renderMatrix() {{
 
   html += '</tbody></table>';
   container.innerHTML = html;
+
+  // Matrix cell click handler
+  container.querySelectorAll('td[data-issue]').forEach(td => {{
+    td.addEventListener('click', () => window.open(ISSUE_BASE + td.dataset.issue));
+  }});
 }}
 
 // ── Detail Overlays ──
