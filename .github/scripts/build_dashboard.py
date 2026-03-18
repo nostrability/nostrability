@@ -769,15 +769,26 @@ let matrixVisibleCols = null; // null = all visible; Set of issue numbers when f
 function buildMatrixFilters() {{
   const filtersEl = document.getElementById('matrix-filters');
 
-  // Collect all NIP labels across trackers
-  const nipMap = {{}};  // nip label -> [issue numbers]
+  // Collect all NIP labels across trackers (from labels + title fallback)
+  const nipMap = {{}};  // nip key -> {{ label, issues }}
+  function addNip(key, label, issueNum) {{
+    if(!nipMap[key]) nipMap[key] = {{ label: label, issues: [] }};
+    if(!nipMap[key].issues.includes(issueNum)) nipMap[key].issues.push(issueNum);
+  }}
   DATA.forEach(t => {{
+    // From labels
     (t.l || []).forEach(l => {{
       if(l.toLowerCase().startsWith('nip-') || l.toLowerCase().startsWith('nip ')) {{
         const key = l.toLowerCase().replace(/\s+/g, '-');
-        if(!nipMap[key]) nipMap[key] = {{ label: l, issues: [] }};
-        nipMap[key].issues.push(t.n);
+        addNip(key, l, t.n);
       }}
+    }});
+    // Fallback: extract NIP references from title (e.g. "NIP-17 DMs" or "nip 51")
+    const titleMatches = t.t.match(/\bnip[-\s](\d+[a-z0-9]*)\b/gi) || [];
+    titleMatches.forEach(m => {{
+      const key = m.toLowerCase().replace(/\s+/g, '-');
+      const label = key;  // e.g. "nip-17"
+      addNip(key, label, t.n);
     }});
   }});
 
