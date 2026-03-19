@@ -81,7 +81,11 @@ KNOWN_RELAYS = {
     "nosrelay", "immortal", "snowflare", "glienicke", "nostr-relay-server",
     "grain", "noteguard", "citrine", "nostr-relay-nestjs", "relay29",
     "wot-relay", "haven", "satellite.earth", "conductor", "mattn-nostr-relay",
+    "nostr-rs-relay", "relay.nostr.watch", "relaypag.es", "monitorlizard.nostr1.com",
 }
+
+# NIPs with the `relay` tag (PR #2173) — these require/suggest relay implementation
+RELAY_TAGGED_NIPS = {1, 4, 9, 11, 13, 17, 29, 40, 42, 43, 45, 50, 59, 62, 66, 70, 77}
 
 ENTITY_COL_NAMES = {
     "app", "application", "relay", "relay/app", "client", "app / library",
@@ -393,25 +397,45 @@ def process_issues(issues):
                 for row in rows:
                     row["a"] = normalize_app_name(row["a"], app_name_seen)
 
-                trackers.append({
+                # Check if this tracker covers a relay-tagged NIP
+                is_relay_nip = False
+                for l in labels:
+                    m = re.match(r'nip[-\s](\d+)', l, re.I)
+                    if m and int(m.group(1)) in RELAY_TAGGED_NIPS:
+                        is_relay_nip = True
+                        break
+
+                tracker_data = {
                     "n": issue["number"],
                     "t": issue["title"],
                     "l": [l for l in labels if l != "positive-interop"][:6],
                     "h": headers[1:],  # skip app column
                     "r": rows,
                     "u": issue.get("updatedAt", ""),
-                })
+                }
+                if is_relay_nip:
+                    tracker_data["rn"] = True
+                trackers.append(tracker_data)
             else:
                 print(f"  WARNING: Tracker #{issue['number']} has no parseable table")
                 # Still include as tracker but with no data
-                trackers.append({
+                is_relay_nip2 = False
+                for l in labels:
+                    m = re.match(r'nip[-\s](\d+)', l, re.I)
+                    if m and int(m.group(1)) in RELAY_TAGGED_NIPS:
+                        is_relay_nip2 = True
+                        break
+                empty_data = {
                     "n": issue["number"],
                     "t": issue["title"],
                     "l": [l for l in labels if l != "positive-interop"][:6],
                     "h": [],
                     "r": [],
                     "u": issue.get("updatedAt", ""),
-                })
+                }
+                if is_relay_nip2:
+                    empty_data["rn"] = True
+                trackers.append(empty_data)
         else:
             non_trackers.append({
                 "n": issue["number"],
@@ -449,6 +473,7 @@ def render_dashboard(trackers, non_trackers, review_queue=None):
     issues_json = json.dumps(non_trackers, separators=(',', ':'))
     cat_counts_json = json.dumps(cat_counts, separators=(',', ':'))
     review_json = json.dumps(review_queue or [], separators=(',', ':'))
+    relay_nips_json = json.dumps(sorted(RELAY_TAGGED_NIPS))
 
     return f'''<!DOCTYPE html>
 <html lang="en">
@@ -626,6 +651,13 @@ def render_dashboard(trackers, non_trackers, review_queue=None):
   tr.type-divider td {{ background: rgba(0,188,212,0.08); font-size: 0.75rem; color: #00bcd4;
     text-transform: uppercase; letter-spacing: 0.08em; padding: 0.6rem 0.75rem; font-weight: 700;
     border-top: 2px solid rgba(0,188,212,0.3); border-bottom: 1px solid var(--border); text-align: left; }}
+  .relay-nip-dot {{ display: inline-block; width: 6px; height: 6px; border-radius: 50%;
+    background: #00bcd4; margin-left: 4px; vertical-align: middle; }}
+  .matrix-table th.relay-nip {{ border-bottom: 2px solid #00bcd4; }}
+  .label-tag.relay-nip {{ border-color: #00bcd4; color: #00bcd4; }}
+  .relay-nip-badge {{ display: inline-block; font-size: 0.6rem; padding: 0.05rem 0.35rem; border-radius: 999px;
+    background: rgba(0,188,212,0.15); color: #00bcd4; font-weight: 600; margin-left: 0.3rem; vertical-align: middle; }}
+  .relay-gap {{ color: #f85149; font-size: 0.7rem; margin-left: 0.3rem; }}
 
   /* Matrix filters */
   .matrix-filters {{ margin-bottom: 1rem; }}
@@ -775,6 +807,7 @@ const DATA = {data_json};
 const ISSUES = {issues_json};
 const CAT_COUNTS = {cat_counts_json};
 const REVIEW_QUEUE = {review_json};
+const RELAY_NIPS = new Set({relay_nips_json});
 const ISSUE_BASE = "{ISSUE_URL_BASE}";
 
 // ── Stats ──
@@ -904,8 +937,10 @@ function renderTrackers(filter) {{
     const nC = t.r.filter(r => r.tp !== 'r').length;
     const nR = t.r.filter(r => r.tp === 'r').length;
     const countLabel = nR > 0 ? nC+' apps, '+nR+' relays' : t.r.length+' apps';
+    const rnBadge = t.rn ? '<span class="relay-nip-badge">relay NIP</span>' : '';
+    const rnGap = (t.rn && nR === 0 && t.r.length > 0) ? '<span class="relay-gap">0 relay rows</span>' : '';
     return '<div class="tracker-card" onclick="openDetail('+t.n+')">' +
-      '<div class="card-header"><span class="card-title">'+title+'</span>' +
+      '<div class="card-header"><span class="card-title">'+title+rnBadge+rnGap+'</span>' +
       '<span class="card-num">#'+t.n+' \\u00b7 '+countLabel+'</span></div>' +
       '<div class="card-labels">'+labels+'</div>' +
       '<div class="bar-container">' +
@@ -1114,8 +1149,12 @@ function buildMatrixFilters() {{
   let html = '<div class="filter-section">';
   html += '<span class="filter-label">Filter columns by NIP</span>';
   html += '<div class="filter-chips">';
+  const rnIssues = DATA.filter(t => t.rn).map(t => t.n);
   html += '<span class="chip active" data-mfilter="all">All <span class="chip-count">'+DATA.length+'</span></span>';
   html += '<span class="chip" data-mfilter="clear">None</span>';
+  if(rnIssues.length > 0) {{
+    html += '<span class="chip" data-mfilter="nip" data-nip="relay-nips" data-issues="'+rnIssues.join(',')+'" style="border-color:#00bcd4;color:#00bcd4">Relay NIPs <span class="chip-count">'+rnIssues.length+'</span></span>';
+  }}
   nipEntries.forEach(([key, val]) => {{
     html += '<span class="chip" data-mfilter="nip" data-nip="'+esc(key)+'" data-issues="'+val.issues.join(',')+'">'+esc(val.label)+' <span class="chip-count">'+val.issues.length+'</span></span>';
   }});
@@ -1209,7 +1248,9 @@ function renderMatrix() {{
   DATA.forEach((t, idx) => {{
     const short = esc(t.t.replace(/positive interoperability( tracker)?/gi,'')
       .replace(/tracker/gi,'').trim());
-    html += '<th class="rotated" data-col="'+(idx+1)+'" title="'+esc(t.t)+'">'+short+'</th>';
+    const rnCls = t.rn ? ' relay-nip' : '';
+    const rnDot = t.rn ? '<span class="relay-nip-dot" title="Relay-tagged NIP"></span>' : '';
+    html += '<th class="rotated'+rnCls+'" data-col="'+(idx+1)+'" title="'+esc(t.t)+(t.rn?' (relay NIP)':'')+'">'+short+rnDot+'</th>';
   }});
   html += '</tr></thead><tbody>';
 
@@ -1369,7 +1410,8 @@ function openNipOverlay() {{
     const url = 'https://github.com/nostr-protocol/nips/blob/master/'+String(num).padStart(2,'0')+'.md';
     const count = nipTrackerCount[nip] || 0;
     const countBadge = count > 0 ? ' <span style="color:var(--text2);font-size:0.75rem">('+count+' trackers)</span>' : '';
-    return '<div style="margin-bottom:0.5rem;break-inside:avoid"><a href="'+url+'" target="_blank" rel="noopener" style="color:var(--accent);text-decoration:none;font-weight:600">NIP-'+num+'</a>'+countBadge+'</div>';
+    const rnTag = RELAY_NIPS.has(num) ? ' <span class="relay-nip-badge">relay</span>' : '';
+    return '<div style="margin-bottom:0.5rem;break-inside:avoid"><a href="'+url+'" target="_blank" rel="noopener" style="color:var(--accent);text-decoration:none;font-weight:600">NIP-'+num+'</a>'+rnTag+countBadge+'</div>';
   }}).join('');
   document.getElementById('nip-overlay').classList.add('open');
 }}
@@ -1448,8 +1490,9 @@ function renderCrossTabResults(searchVal) {{
         const xnC = t.r.filter(r => r.tp !== 'r').length;
         const xnR = t.r.filter(r => r.tp === 'r').length;
         const xCountLabel = xnR > 0 ? xnC+' apps, '+xnR+' relays' : t.r.length+' apps';
+        const xRnBadge = t.rn ? '<span class="relay-nip-badge">relay NIP</span>' : '';
         return '<div class="tracker-card" onclick="openDetail('+t.n+')">' +
-          '<div class="card-header"><span class="card-title">'+title+'</span>' +
+          '<div class="card-header"><span class="card-title">'+title+xRnBadge+'</span>' +
           '<span class="card-num">#'+t.n+' \\u00b7 '+xCountLabel+'</span></div>' +
           '<div class="card-labels">'+labels+'</div>' +
           '<div class="bar-container">' +
