@@ -114,6 +114,9 @@ GITHUB_REPO_FALLBACK = {
     "snort": "v0l/snort",
     "njump": "fiatjaf/njump",
     "amber": "greenart7c3/Amber",
+    "primal ios": "PrimalHQ/primal-ios-app",
+    "primal android": "PrimalHQ/primal-android-app",
+    "primal web": "PrimalHQ/primal-web-app",
     "primal": "PrimalHQ/primal-web-app",
     "shopstr": "shopstr-eng/shopstr",
     "nos": "planetary-social/nos",
@@ -132,6 +135,9 @@ GITHUB_REPO_FALLBACK = {
 APP_PLATFORMS = {
     "damus": ["ios", "desktop"],
     "amethyst": ["android"],
+    "primal ios": ["ios"],
+    "primal android": ["android"],
+    "primal web": ["web"],
     "primal": ["web", "ios", "android"],
     "coracle": ["web"],
     "nostrudel": ["web"],
@@ -466,7 +472,8 @@ def parse_tracker_table(body, issue_number):
 
 KNOWN_ALIASES = {
     "nos": "Nos", "damus": "Damus", "amethyst": "Amethyst",
-    "primal": "Primal", "coracle": "Coracle", "nostrudel": "noStrudel",
+    "primal": "Primal", "primal ios": "Primal iOS", "primal android": "Primal Android",
+    "primal web": "Primal Web", "coracle": "Coracle", "nostrudel": "noStrudel",
     "gossip": "Gossip", "snort": "Snort", "iris": "Iris",
     "nostur": "Nostur", "yakihonne": "YakiHonne", "habla": "Habla",
     "zapstream": "Zapstream", "highlighter": "Highlighter",
@@ -1899,9 +1906,8 @@ function renderStarsChart() {{
   const colors = entries.map(a => a.isRelay ? 'rgba(0,188,212,0.7)' : 'rgba(88,166,255,0.7)');
   const borderColors = entries.map(a => a.isRelay ? '#00bcd4' : '#58a6ff');
 
-  // Set dynamic height based on number of entries
-  const chartHeight = Math.max(400, entries.length * 22);
-  document.getElementById('stars-chart-wrap').style.height = chartHeight + 'px';
+  const wrap = document.getElementById('stars-chart-wrap');
+  wrap.style.height = '500px';
 
   const script = document.createElement('script');
   script.src = 'https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js';
@@ -1922,25 +1928,39 @@ function renderStarsChart() {{
       options: {{
         responsive: true,
         maintainAspectRatio: false,
-        indexAxis: 'y',
         plugins: {{
           legend: {{ display: false }},
           tooltip: {{
+            titleFont: {{ size: 16, weight: 'bold' }},
+            bodyFont: {{ size: 15 }},
+            padding: 12,
+            displayColors: false,
             callbacks: {{
-              label: function(ctx) {{ return ctx.raw.toLocaleString() + ' stars'; }}
+              title: function(items) {{ return items[0].label; }},
+              label: function(ctx) {{ return ctx.raw.toLocaleString() + ' ★'; }}
             }}
           }}
         }},
+        categoryPercentage: 0.95,
+        barPercentage: 0.95,
         scales: {{
-          x: {{
+          y: {{
             type: 'logarithmic',
             title: {{ display: true, text: 'Stars (log scale)', color: '#8b949e' }},
             grid: {{ color: 'rgba(48,54,61,0.5)' }},
-            ticks: {{ color: '#8b949e' }}
+            ticks: {{
+              color: '#8b949e',
+              callback: function(val) {{
+                const log = Math.log10(val);
+                if(Math.abs(log - Math.round(log)) < 0.001) return val.toLocaleString();
+                return '';
+              }}
+            }},
+            min: 1
           }},
-          y: {{
+          x: {{
             grid: {{ display: false }},
-            ticks: {{ color: '#e6edf3', font: {{ size: 11 }} }}
+            ticks: {{ display: false }}
           }}
         }}
       }}
