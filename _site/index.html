@@ -1,0 +1,939 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Nostrability — Interoperability Dashboard</title>
+<style>
+  :root {
+    --bg: #0d1117; --surface: #161b22; --surface2: #21262d; --border: #30363d;
+    --text: #e6edf3; --text2: #8b949e; --accent: #58a6ff; --green: #3fb950;
+    --red: #f85149; --yellow: #d29922; --purple: #bc8cff;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif;
+    background: var(--bg); color: var(--text); line-height: 1.5; }
+
+  .header { background: linear-gradient(135deg, #0d1117 0%, #161b22 100%);
+    border-bottom: 1px solid var(--border); padding: 2rem; text-align: center; }
+  .header h1 { font-size: 2rem; font-weight: 700; margin-bottom: 0.5rem; }
+  .header h1 span { color: var(--accent); }
+  .header .subtitle { color: var(--text2); font-size: 0.95rem; }
+  .header .build-time { color: var(--text2); font-size: 0.75rem; margin-top: 0.5rem; }
+  .header .build-time a { color: var(--accent); text-decoration: none; }
+  .header .build-time a:hover { text-decoration: underline; }
+
+  .stats { display: flex; gap: 1rem; justify-content: center; flex-wrap: wrap;
+    margin: 1.5rem auto; max-width: 1000px; }
+  .stat { background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+    padding: 1rem 1.5rem; min-width: 120px; text-align: center; }
+  .stat .num { font-size: 1.8rem; font-weight: 700; }
+  .stat .label { font-size: 0.8rem; color: var(--text2); text-transform: uppercase; letter-spacing: 0.05em; }
+  .stat.green .num { color: var(--green); }
+  .stat.red .num { color: var(--red); }
+  .stat.yellow .num { color: var(--yellow); }
+  .stat.purple .num { color: var(--purple); }
+  .stat.blue .num { color: var(--accent); }
+
+  .container { max-width: 1400px; margin: 0 auto; padding: 1.5rem; }
+
+  .tabs { display: flex; gap: 0; border-bottom: 1px solid var(--border); margin-bottom: 1.5rem; }
+  .tab { padding: 0.75rem 1.5rem; cursor: pointer; color: var(--text2); font-size: 0.9rem;
+    border-bottom: 2px solid transparent; transition: all 0.2s; user-select: none; }
+  .tab:hover { color: var(--text); }
+  .tab.active { color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
+  .tab .tab-count { font-size: 0.75rem; color: var(--text2); margin-left: 0.3rem; }
+
+  .search-bar { margin-bottom: 1.5rem; }
+  .search-bar input { width: 100%; padding: 0.75rem 1rem; background: var(--surface);
+    border: 1px solid var(--border); border-radius: 8px; color: var(--text); font-size: 0.95rem;
+    outline: none; transition: border-color 0.2s; }
+  .search-bar input:focus { border-color: var(--accent); }
+  .search-bar input::placeholder { color: var(--text2); }
+
+  .panel { display: none; }
+  .panel.active { display: block; }
+
+  /* Filter chips */
+  .filter-chips { display: flex; gap: 0.5rem; flex-wrap: wrap; margin-bottom: 1rem; }
+  .chip { padding: 0.3rem 0.75rem; border-radius: 999px; font-size: 0.8rem; cursor: pointer;
+    background: var(--surface); border: 1px solid var(--border); color: var(--text2);
+    transition: all 0.2s; user-select: none; }
+  .chip:hover { border-color: var(--accent); color: var(--text); }
+  .chip.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .chip .chip-count { font-size: 0.7rem; opacity: 0.8; margin-left: 0.2rem; }
+
+  /* Tracker cards */
+  .tracker-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(400px, 1fr)); gap: 1rem; }
+  .tracker-card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+    padding: 1.25rem; cursor: pointer; transition: all 0.2s; }
+  .tracker-card:hover { border-color: var(--accent); transform: translateY(-1px); }
+  .tracker-card .card-header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 0.75rem; }
+  .tracker-card .card-title { font-weight: 600; font-size: 0.95rem; line-height: 1.3; }
+  .tracker-card .card-num { color: var(--text2); font-size: 0.8rem; white-space: nowrap; margin-left: 0.5rem; }
+  .tracker-card .card-labels { display: flex; gap: 0.3rem; flex-wrap: wrap; margin-bottom: 0.75rem; }
+  .label-tag { font-size: 0.7rem; padding: 0.15rem 0.5rem; border-radius: 999px;
+    background: var(--surface2); color: var(--text2); border: 1px solid var(--border); }
+  .label-tag.nip { border-color: var(--accent); color: var(--accent); }
+  .label-tag.kind { border-color: var(--purple); color: var(--purple); }
+  .label-tag.app { border-color: var(--green); color: var(--green); }
+  .label-tag.cat { border-color: var(--yellow); color: var(--yellow); }
+  .tracker-card .bar-container { display: flex; height: 8px; border-radius: 4px; overflow: hidden; background: var(--surface2); }
+  .tracker-card .bar-yes { background: var(--green); }
+  .tracker-card .bar-no { background: var(--red); }
+  .tracker-card .bar-unk { background: var(--yellow); }
+  .tracker-card .bar-other { background: var(--purple); }
+  .tracker-card .bar-stats { display: flex; gap: 1rem; margin-top: 0.5rem; font-size: 0.75rem; color: var(--text2); }
+  .tracker-card .bar-stats span.g { color: var(--green); }
+  .tracker-card .bar-stats span.r { color: var(--red); }
+  .tracker-card .bar-stats span.y { color: var(--yellow); }
+
+  /* Detail overlay */
+  .detail-overlay { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.7);
+    z-index: 100; justify-content: center; align-items: flex-start; padding: 2rem; overflow-y: auto; }
+  .detail-overlay.open { display: flex; }
+  .detail-panel { background: var(--surface); border: 1px solid var(--border); border-radius: 16px;
+    max-width: 900px; width: 100%; padding: 2rem; position: relative; margin-top: 2rem; }
+  .detail-panel .close-btn { position: absolute; top: 1rem; right: 1rem; background: none;
+    border: none; color: var(--text2); font-size: 1.5rem; cursor: pointer; }
+  .detail-panel .close-btn:hover { color: var(--text); }
+  .detail-panel h2 { font-size: 1.3rem; margin-bottom: 0.5rem; padding-right: 2rem; }
+  .detail-panel .issue-link { color: var(--accent); text-decoration: none; font-size: 0.85rem; }
+  .detail-panel .issue-link:hover { text-decoration: underline; }
+
+  .detail-table { width: 100%; border-collapse: collapse; margin-top: 1rem; font-size: 0.85rem; }
+  .detail-table th { text-align: left; padding: 0.5rem 0.75rem; border-bottom: 2px solid var(--border);
+    color: var(--text2); font-weight: 600; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.03em; }
+  .detail-table td { padding: 0.5rem 0.75rem; border-bottom: 1px solid var(--border); }
+  .detail-table tr:hover td { background: var(--surface2); }
+  .cell-y { color: var(--green); font-weight: 600; }
+  .cell-n { color: var(--red); }
+  .cell-q { color: var(--yellow); }
+  .cell-p { color: var(--purple); font-size: 0.8rem; }
+
+  /* App cards */
+  .app-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 1rem; }
+  .app-card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+    padding: 1.25rem; transition: all 0.2s; cursor: pointer; }
+  .app-card:hover { border-color: var(--accent); }
+  .app-card .app-name { font-weight: 700; font-size: 1.1rem; margin-bottom: 0.25rem; }
+  .app-card .app-meta { color: var(--text2); font-size: 0.8rem; margin-bottom: 0.75rem; }
+  .app-card .app-trackers { display: flex; flex-direction: column; gap: 0.3rem; }
+  .app-tracker-row { display: flex; justify-content: space-between; align-items: center;
+    font-size: 0.8rem; padding: 0.25rem 0; }
+  .app-tracker-row .tracker-name { color: var(--text2); flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .app-tracker-row .tracker-dots { display: flex; gap: 3px; }
+  .dot { width: 10px; height: 10px; border-radius: 2px; }
+  .dot-y { background: var(--green); }
+  .dot-n { background: var(--red); }
+  .dot-q { background: var(--yellow); }
+  .dot-p { background: var(--purple); }
+  .dot-e { background: var(--surface2); }
+
+  /* Issue cards */
+  .issue-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(400px, 1fr)); gap: 0.75rem; }
+  .issue-card { background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
+    padding: 1rem 1.25rem; transition: all 0.2s; text-decoration: none; color: var(--text); display: block; }
+  .issue-card:hover { border-color: var(--accent); transform: translateY(-1px); }
+  .issue-card .issue-title { font-weight: 600; font-size: 0.9rem; margin-bottom: 0.5rem; line-height: 1.3; }
+  .issue-card .issue-meta { display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center; }
+  .issue-card .issue-num { color: var(--text2); font-size: 0.75rem; }
+
+  /* Sort controls */
+  .sort-controls { display: flex; gap: 0.5rem; align-items: center; margin-bottom: 1rem; font-size: 0.8rem; color: var(--text2); }
+  .sort-btn { padding: 0.2rem 0.6rem; border-radius: 6px; cursor: pointer; background: var(--surface);
+    border: 1px solid var(--border); color: var(--text2); font-size: 0.8rem; transition: all 0.2s; }
+  .sort-btn:hover { border-color: var(--accent); color: var(--text); }
+  .sort-btn.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+
+  /* Matrix */
+  .matrix-container { overflow-x: auto; }
+  .matrix-table { border-collapse: collapse; font-size: 0.75rem; }
+  .matrix-table th { padding: 0.3rem 0.5rem; border: 1px solid var(--border); background: var(--surface2);
+    font-weight: 600; white-space: nowrap; position: sticky; top: 0; z-index: 2; }
+  .matrix-table th.rotated { writing-mode: vertical-lr; text-orientation: mixed; transform: rotate(180deg);
+    height: 260px; font-size: 0.65rem; padding: 0.3rem 0.2rem; white-space: nowrap;
+    cursor: default; max-width: 28px; }
+  .matrix-table th.app-header { position: sticky; left: 0; z-index: 3; background: var(--surface2);
+    min-width: 120px; text-align: left; }
+  .matrix-table td { padding: 0.3rem; border: 1px solid var(--border); text-align: center;
+    width: 28px; height: 28px; cursor: pointer; }
+  .matrix-table td.app-cell { position: sticky; left: 0; background: var(--surface); text-align: left;
+    padding: 0.3rem 0.5rem; font-weight: 500; white-space: nowrap; z-index: 1; }
+  .m-y { background: rgba(63,185,80,0.25); }
+  .m-n { background: rgba(248,81,73,0.15); }
+  .m-q { background: rgba(210,153,34,0.2); }
+  .m-p { background: rgba(188,140,255,0.15); }
+
+  /* Matrix filters */
+  .matrix-filters { margin-bottom: 1rem; }
+  .matrix-filters .filter-section { margin-bottom: 0.75rem; }
+  .matrix-filters .filter-label { font-size: 0.75rem; color: var(--text2); text-transform: uppercase;
+    letter-spacing: 0.05em; margin-bottom: 0.4rem; display: block; }
+  .matrix-filters .filter-chips { display: flex; gap: 0.4rem; flex-wrap: wrap; }
+  .matrix-col-hidden { display: none !important; }
+
+  /* Cross-tab results */
+  .cross-tab-results { margin-top: 2rem; }
+  .cross-tab-section { margin-bottom: 1.5rem; }
+  .cross-tab-section .cross-tab-header { font-size: 0.8rem; color: var(--text2); text-transform: uppercase;
+    letter-spacing: 0.05em; margin-bottom: 0.75rem; padding-bottom: 0.5rem; border-top: 1px solid var(--border);
+    padding-top: 1rem; display: flex; align-items: center; gap: 0.5rem; cursor: pointer; }
+  .cross-tab-section .cross-tab-header:hover { color: var(--accent); }
+  .cross-tab-section .cross-tab-header .cross-tab-count { font-size: 0.7rem; color: var(--text2);
+    background: var(--surface2); padding: 0.1rem 0.4rem; border-radius: 999px; }
+
+  .empty-state { text-align: center; padding: 3rem; color: var(--text2); }
+
+  /* Review queue — floating side drawer */
+  .review-fab { position: fixed; bottom: 1.5rem; right: 1.5rem; z-index: 90;
+    width: 40px; height: 40px; border-radius: 10px; border: 1px solid var(--yellow);
+    background: var(--surface); color: var(--yellow); font-size: 0.85rem; cursor: pointer;
+    display: flex; align-items: center; justify-content: center; transition: all 0.2s;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.4); }
+  .review-fab:hover { background: var(--surface2); transform: scale(1.05); }
+  .review-fab .fab-badge { position: absolute; top: -4px; right: -4px; background: var(--yellow);
+    color: var(--bg); font-size: 0.6rem; font-weight: 700; width: 16px; height: 16px;
+    border-radius: 50%; display: flex; align-items: center; justify-content: center; }
+  .review-fab.hidden { display: none; }
+
+  .review-drawer { position: fixed; top: 0; right: -360px; width: 350px; height: 100vh;
+    z-index: 200; background: var(--surface); border-left: 1px solid var(--border);
+    box-shadow: -4px 0 20px rgba(0,0,0,0.5); transition: right 0.25s ease;
+    display: flex; flex-direction: column; }
+  .review-drawer.open { right: 0; }
+  .review-drawer-header { display: flex; justify-content: space-between; align-items: center;
+    padding: 1rem 1.25rem; border-bottom: 1px solid var(--border); flex-shrink: 0; }
+  .review-drawer-header .rd-title { font-weight: 600; font-size: 0.9rem; color: var(--yellow); }
+  .review-drawer-header .rd-close { background: none; border: none; color: var(--text2);
+    font-size: 1.3rem; cursor: pointer; padding: 0 0.25rem; }
+  .review-drawer-header .rd-close:hover { color: var(--text); }
+  .review-drawer-body { flex: 1; overflow-y: auto; padding: 0.75rem 1.25rem; }
+  .review-item { padding: 0.75rem 0; border-bottom: 1px solid var(--border); }
+  .review-item:last-child { border-bottom: none; }
+  .review-item .ri-top { display: flex; gap: 0.5rem; align-items: baseline; margin-bottom: 0.3rem; }
+  .review-item .ri-issue { color: var(--accent); text-decoration: none; font-weight: 600; font-size: 0.8rem; }
+  .review-item .ri-issue:hover { text-decoration: underline; }
+  .review-item .ri-app { color: var(--text); font-weight: 500; font-size: 0.8rem; }
+  .review-item .ri-evidence { color: var(--text2); font-size: 0.75rem; margin-bottom: 0.3rem; }
+  .review-item .ri-action { color: var(--yellow); font-size: 0.75rem; line-height: 1.4; }
+  .review-scrim { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.3);
+    z-index: 199; }
+  .review-scrim.open { display: block; }
+
+  @media (max-width: 600px) {
+    .tracker-grid, .app-grid, .issue-grid { grid-template-columns: 1fr; }
+    .stats { gap: 0.5rem; }
+    .stat { min-width: 100px; padding: 0.75rem; }
+    .stat .num { font-size: 1.3rem; }
+    .tabs { overflow-x: auto; }
+  }
+</style>
+</head>
+<body>
+<div class="header">
+  <h1><span>nostrability</span> interoperability dashboard</h1>
+  <p class="subtitle">Live overview of Nostr app compatibility across NIPs and protocols</p>
+  <div class="stats" id="stats-bar"></div>
+  <p class="build-time">Last updated: 2026-03-19 00:40 UTC · <a href="https://github.com/nostrability/nostrability">GitHub</a></p>
+</div>
+
+<div class="container">
+  <div class="tabs" id="tab-bar">
+    <div class="tab active" data-tab="trackers">Trackers <span class="tab-count" id="tc-trackers"></span></div>
+    <div class="tab" data-tab="apps">Apps <span class="tab-count" id="tc-apps"></span></div>
+    <div class="tab" data-tab="issues">Issues <span class="tab-count" id="tc-issues"></span></div>
+    <div class="tab" data-tab="matrix">Matrix</div>
+  </div>
+
+  <div class="search-bar">
+    <input type="text" id="search" placeholder="Search trackers, apps, NIPs, or issues..." />
+  </div>
+
+  <div class="panel active" id="p-trackers">
+    <div class="tracker-grid" id="tracker-grid"></div>
+    <div class="cross-tab-results" id="cross-trackers"></div>
+  </div>
+
+  <div class="panel" id="p-apps">
+    <div class="sort-controls">
+      Sort:
+      <span class="sort-btn active" data-sort="trackers">Most trackers</span>
+      <span class="sort-btn" data-sort="yes">Most &#x2705;</span>
+      <span class="sort-btn" data-sort="alpha">A-Z</span>
+    </div>
+    <div class="app-grid" id="app-grid"></div>
+    <div class="cross-tab-results" id="cross-apps"></div>
+  </div>
+
+  <div class="panel" id="p-issues">
+    <div class="filter-chips" id="issue-chips"></div>
+    <div class="issue-grid" id="issue-grid"></div>
+    <div class="cross-tab-results" id="cross-issues"></div>
+  </div>
+
+  <div class="panel" id="p-matrix">
+    <div class="matrix-filters" id="matrix-filters"></div>
+    <div class="matrix-container" id="matrix-container"></div>
+  </div>
+</div>
+
+<div class="detail-overlay" id="detail-overlay">
+  <div class="detail-panel">
+    <button class="close-btn" onclick="closeDetail()">&times;</button>
+    <h2 id="detail-title"></h2>
+    <a class="issue-link" id="detail-link" href="#" target="_blank">View on GitHub &#x2192;</a>
+    <table class="detail-table" id="detail-table"></table>
+  </div>
+</div>
+
+<button class="review-fab hidden" id="review-fab" onclick="openReviewDrawer()" title="Review Queue">
+  &#x270E;<span class="fab-badge" id="fab-badge"></span>
+</button>
+<div class="review-scrim" id="review-scrim" onclick="closeReviewDrawer()"></div>
+<div class="review-drawer" id="review-drawer">
+  <div class="review-drawer-header">
+    <span class="rd-title">Review Queue</span>
+    <button class="rd-close" onclick="closeReviewDrawer()">&times;</button>
+  </div>
+  <div class="review-drawer-body" id="review-drawer-body"></div>
+</div>
+
+<script>
+const DATA = [{"n":2,"t":"calendar event positive interoperability NIP-52","l":["flockstr","comingle","calendar","njump","nip-52"],"h":["Calendar Events","see","create","comment"],"r":[{"a":"comingle","c":{"Calendar Events":"y","see":"y","create":"y","comment":""}},{"a":"Flotilla","c":{"Calendar Events":"y","see":"y","create":"y","comment":""}},{"a":"flockstr","c":{"Calendar Events":"y","see":"y","create":"y","comment":""}},{"a":"Corny chat","c":{"Calendar Events":"y","see":"y","create":"y","comment":""}},{"a":"njump","c":{"Calendar Events":"y","see":"y","create":"n","comment":""}},{"a":"Coracle","c":{"Calendar Events":"y","see":"y","create":"?","comment":""}},{"a":"Troop.is","c":{"Calendar Events":"y","see":"y","create":"?","comment":""}},{"a":"Sebastix [nostrdam](https://nostrdam.com/) website","c":{"Calendar Events":"y","see":"y","create":"?","comment":"p"}},{"a":"nostr web components","c":{"Calendar Events":"?","see":"p","create":"","comment":""}},{"a":"Chronostr","c":{"Calendar Events":"y","see":"y","create":"?","comment":"p"}},{"a":"Meetstr","c":{"Calendar Events":"y","see":"y","create":"?","comment":"p"}},{"a":"Txoko","c":{"Calendar Events":"y","see":"y","create":"?","comment":"p"}},{"a":"Satlantis","c":{"Calendar Events":"y","see":"y","create":"y","comment":""}},{"a":"chachi","c":{"Calendar Events":"y","see":"y","create":"p","comment":"p"}},{"a":"Nostrcal.com","c":{"Calendar Events":"y","see":"y","create":"y","comment":""}},{"a":"Orange pill app","c":{"Calendar Events":"y","see":"y","create":"y","comment":""}},{"a":"plektos.app","c":{"Calendar Events":"y","see":"y","create":"","comment":""}},{"a":"https://calendar.formstr.app/","c":{"Calendar Events":"y","see":"y","create":"","comment":"p"}},{"a":"applesauce","c":{"Calendar Events":"y","see":"y","create":"","comment":""}},{"a":"Kashir","c":{"Calendar Events":"y","see":"y","create":"y","comment":"p"}},{"a":"Amethyst","c":{"Calendar Events":"y","see":"y","create":"n","comment":"p"}}]},{"n":6,"t":"NIP-31 support Dealing With Unknown Event Kinds","l":["nip-31"],"h":["Nip-31","planned","comment"],"r":[{"a":"Amethyst","c":{"Nip-31":"y","planned":"?","comment":"?"}},{"a":"Coracle","c":{"Nip-31":"y","planned":"?","comment":"p"}},{"a":"ShopStr","c":{"Nip-31":"y","planned":"?","comment":"?"}},{"a":"noStrudel","c":{"Nip-31":"?","planned":"?","comment":""}},{"a":"Gossip","c":{"Nip-31":"y","planned":"","comment":""}},{"a":"njump","c":{"Nip-31":"y","planned":"","comment":"p"}}]},{"n":7,"t":"handling unsupported events: NIP-89  Recommended application handler (positive interoperability tracker)","l":["nip","nostrCI","nip-89","client-tag","fun","kind-31989"],"h":["NIP-89","Client Tag","comment"],"r":[{"a":"snort /phoenix","c":{"NIP-89":"y","Client Tag":"y","comment":"p"}},{"a":"ShopStr","c":{"NIP-89":"y","Client Tag":"y","comment":""}},{"a":"Amethyst","c":{"NIP-89":"y","Client Tag":"y","comment":"p"}},{"a":"Coracle","c":{"NIP-89":"y","Client Tag":"y","comment":"p"}},{"a":"noStrudel","c":{"NIP-89":"y","Client Tag":"y","comment":"p"}},{"a":"Nostur","c":{"NIP-89":"y","Client Tag":"y","comment":"p"}},{"a":"Gossip","c":{"NIP-89":"y","Client Tag":"y","comment":"p"}},{"a":"jumble social","c":{"NIP-89":"n","Client Tag":"y","comment":"p"}},{"a":"Ditto","c":{"NIP-89":"y","Client Tag":"y","comment":"p"}},{"a":"Primal","c":{"NIP-89":"n","Client Tag":"y","comment":"p"}},{"a":"primal studio","c":{"NIP-89":"","Client Tag":"y","comment":""}},{"a":"Primal Android","c":{"NIP-89":"","Client Tag":"y","comment":"p"}},{"a":"Damus","c":{"NIP-89":"","Client Tag":"y","comment":"p"}},{"a":"Notedeck","c":{"NIP-89":"","Client Tag":"y","comment":""}},{"a":"fanfares","c":{"NIP-89":"","Client Tag":"y","comment":""}},{"a":"plektos","c":{"NIP-89":"","Client Tag":"y","comment":"p"}},{"a":"pareto","c":{"NIP-89":"","Client Tag":"y","comment":"p"}},{"a":"nosotros","c":{"NIP-89":"","Client Tag":"y","comment":"p"}},{"a":"Stacker.news","c":{"NIP-89":"","Client Tag":"y","comment":""}},{"a":"lumilumi.app","c":{"NIP-89":"","Client Tag":"y","comment":""}},{"a":"YakiHonne","c":{"NIP-89":"","Client Tag":"y","comment":""}},{"a":"kakoi","c":{"NIP-89":"","Client Tag":"y","comment":""}},{"a":"kako","c":{"NIP-89":"","Client Tag":"y","comment":""}},{"a":"nos haiku","c":{"NIP-89":"","Client Tag":"y","comment":""}},{"a":"plebs vs zombies","c":{"NIP-89":"","Client Tag":"y","comment":""}},{"a":"Voyage","c":{"NIP-89":"","Client Tag":"y","comment":""}},{"a":"Zap.Stream","c":{"NIP-89":"","Client Tag":"y","comment":""}},{"a":"algia","c":{"NIP-89":"","Client Tag":"y","comment":""}},{"a":"plebs","c":{"NIP-89":"","Client Tag":"y","comment":""}},{"a":"orange-party","c":{"NIP-89":"","Client Tag":"y","comment":""}},{"a":"corny.chat","c":{"NIP-89":"","Client Tag":"y","comment":""}},{"a":"hypernote","c":{"NIP-89":"","Client Tag":"y","comment":""}},{"a":"asknostr","c":{"NIP-89":"","Client Tag":"y","comment":""}},{"a":"zaptrax","c":{"NIP-89":"","Client Tag":"y","comment":""}},{"a":"yourspace.live","c":{"NIP-89":"","Client Tag":"y","comment":""}},{"a":"WalletScrutiny.com","c":{"NIP-89":"","Client Tag":"y","comment":""}},{"a":"Shakespeare.diy","c":{"NIP-89":"","Client Tag":"y","comment":""}},{"a":"sessions.soapbox.pub","c":{"NIP-89":"","Client Tag":"y","comment":""}},{"a":"i-would-like-to-create-arfz.shakespeare.to","c":{"NIP-89":"","Client Tag":"y","comment":""}},{"a":"gitplaza","c":{"NIP-89":"","Client Tag":"y","comment":""}},{"a":"geyser","c":{"NIP-89":"","Client Tag":"y","comment":""}},{"a":"eHagaki","c":{"NIP-89":"","Client Tag":"y","comment":""}},{"a":"animestr","c":{"NIP-89":"","Client Tag":"y","comment":""}},{"a":"sidecar","c":{"NIP-89":"","Client Tag":"y","comment":""}},{"a":"Photostr","c":{"NIP-89":"","Client Tag":"y","comment":""}},{"a":"nutscash","c":{"NIP-89":"","Client Tag":"y","comment":""}},{"a":"NRIC-1","c":{"NIP-89":"","Client Tag":"y","comment":""}},{"a":"Nozokimado","c":{"NIP-89":"","Client Tag":"y","comment":""}},{"a":"nostr_console","c":{"NIP-89":"","Client Tag":"y","comment":""}},{"a":"ccns.news","c":{"NIP-89":"","Client Tag":"y","comment":""}}]},{"n":61,"t":"read & create highlight support app tracker (positive interoperability)(NIP-84)","l":["damus","coracle","amethyst","highlighter","nostur","nostrudel"],"h":["See Highlights","Create kind1 Highlights","Create long form highlights","Create webpage highlight","Create Quote Comment Highlight","See Quote Comment Highlight","click on highlights leads to source","Create PDF Highlights","See PDF Highlights"],"r":[{"a":"Damus","c":{"See Highlights":"y","Create kind1 Highlights":"y","Create long form highlights":"n","Create webpage highlight":"y","Create Quote Comment Highlight":"y","See Quote Comment Highlight":"y","click on highlights leads to source":"y","Create PDF Highlights":"n","See PDF Highlights":"n"}},{"a":"jumble.social","c":{"See Highlights":"y","Create kind1 Highlights":"","Create long form highlights":"","Create webpage highlight":"","Create Quote Comment Highlight":"","See Quote Comment Highlight":"y","click on highlights leads to source":"y","Create PDF Highlights":"","See PDF Highlights":"y"}},{"a":"Jumble.ImWald.eu (fork of Jumble.social)","c":{"See Highlights":"y","Create kind1 Highlights":"","Create long form highlights":"","Create webpage highlight":"","Create Quote Comment Highlight":"","See Quote Comment Highlight":"y","click on highlights leads to source":"y","Create PDF Highlights":"","See PDF Highlights":"y"}},{"a":"Primal","c":{"See Highlights":"n","Create kind1 Highlights":"p","Create long form highlights":"y","Create webpage highlight":"","Create Quote Comment Highlight":"y","See Quote Comment Highlight":"y","click on highlights leads to source":"n","Create PDF Highlights":"","See PDF Highlights":""}},{"a":"njump","c":{"See Highlights":"y","Create kind1 Highlights":"n","Create long form highlights":"n","Create webpage highlight":"n","Create Quote Comment Highlight":"n","See Quote Comment Highlight":"y","click on highlights leads to source":"y","Create PDF Highlights":"","See PDF Highlights":""}},{"a":"Iris","c":{"See Highlights":"y","Create kind1 Highlights":"?","Create long form highlights":"","Create webpage highlight":"","Create Quote Comment Highlight":"?","See Quote Comment Highlight":"","click on highlights leads to source":"","Create PDF Highlights":"","See PDF Highlights":"y"}},{"a":"Coracle","c":{"See Highlights":"y","Create kind1 Highlights":"p","Create long form highlights":"","Create webpage highlight":"","Create Quote Comment Highlight":"?","See Quote Comment Highlight":"y","click on highlights leads to source":"","Create PDF Highlights":"","See PDF Highlights":"y"}},{"a":"Highlighter","c":{"See Highlights":"y","Create kind1 Highlights":"y","Create long form highlights":"","Create webpage highlight":"","Create Quote Comment Highlight":"?","See Quote Comment Highlight":"","click on highlights leads to source":"","Create PDF Highlights":"","See PDF Highlights":""}},{"a":"Amethyst","c":{"See Highlights":"y","Create kind1 Highlights":"?","Create long form highlights":"","Create webpage highlight":"","Create Quote Comment Highlight":"p","See Quote Comment Highlight":"","click on highlights leads to source":"","Create PDF Highlights":"","See PDF Highlights":""}},{"a":"Nostur","c":{"See Highlights":"y","Create kind1 Highlights":"p","Create long form highlights":"","Create webpage highlight":"y","Create Quote Comment Highlight":"?","See Quote Comment Highlight":"","click on highlights leads to source":"","Create PDF Highlights":"","See PDF Highlights":""}},{"a":"nestr","c":{"See Highlights":"y","Create kind1 Highlights":"?","Create long form highlights":"","Create webpage highlight":"","Create Quote Comment Highlight":"?","See Quote Comment Highlight":"","click on highlights leads to source":"","Create PDF Highlights":"","See PDF Highlights":""}},{"a":"Npub.pro","c":{"See Highlights":"p","Create kind1 Highlights":"y","Create long form highlights":"y","Create webpage highlight":"n","Create Quote Comment Highlight":"y","See Quote Comment Highlight":"p","click on highlights leads to source":"","Create PDF Highlights":"","See PDF Highlights":""}},{"a":"lantern","c":{"See Highlights":"","Create kind1 Highlights":"","Create long form highlights":"","Create webpage highlight":"y","Create Quote Comment Highlight":"y","See Quote Comment Highlight":"","click on highlights leads to source":"","Create PDF Highlights":"y","See PDF Highlights":"y"}},{"a":"noStrudel","c":{"See Highlights":"y","Create kind1 Highlights":"","Create long form highlights":"","Create webpage highlight":"","Create Quote Comment Highlight":"","See Quote Comment Highlight":"","click on highlights leads to source":"","Create PDF Highlights":"","See PDF Highlights":""}},{"a":"nostter","c":{"See Highlights":"y","Create kind1 Highlights":"","Create long form highlights":"","Create webpage highlight":"","Create Quote Comment Highlight":"","See Quote Comment Highlight":"y","click on highlights leads to source":"y","Create PDF Highlights":"","See PDF Highlights":""}},{"a":"nostr.band","c":{"See Highlights":"n","Create kind1 Highlights":"?","Create long form highlights":"","Create webpage highlight":"","Create Quote Comment Highlight":"?","See Quote Comment Highlight":"","click on highlights leads to source":"","Create PDF Highlights":"","See PDF Highlights":""}},{"a":"yakihonne web","c":{"See Highlights":"n","Create kind1 Highlights":"","Create long form highlights":"","Create webpage highlight":"n","Create Quote Comment Highlight":"","See Quote Comment Highlight":"","click on highlights leads to source":"","Create PDF Highlights":"","See PDF Highlights":""}},{"a":"yakihonne iOS","c":{"See Highlights":"n","Create kind1 Highlights":"","Create long form highlights":"","Create webpage highlight":"","Create Quote Comment Highlight":"","See Quote Comment Highlight":"","click on highlights leads to source":"","Create PDF Highlights":"","See PDF Highlights":""}},{"a":"applesauce","c":{"See Highlights":"y","Create kind1 Highlights":"","Create long form highlights":"","Create webpage highlight":"","Create Quote Comment Highlight":"","See Quote Comment Highlight":"","click on highlights leads to source":"","Create PDF Highlights":"","See PDF Highlights":""}},{"a":"Alexandria","c":{"See Highlights":"y","Create kind1 Highlights":"","Create long form highlights":"","Create webpage highlight":"","Create Quote Comment Highlight":"","See Quote Comment Highlight":"","click on highlights leads to source":"","Create PDF Highlights":"","See PDF Highlights":""}},{"a":"Longform.space","c":{"See Highlights":"y","Create kind1 Highlights":"","Create long form highlights":"y","Create webpage highlight":"","Create Quote Comment Highlight":"","See Quote Comment Highlight":"","click on highlights leads to source":"p","Create PDF Highlights":"","See PDF Highlights":""}}]},{"n":65,"t":"Marketplaces (positive interoperability) NIP-99","l":["nip","marketplace","nip-99","nip-15"],"h":["see offers","create offers","comment"],"r":[{"a":"cypher.space","c":{"see offers":"y","create offers":"y","comment":""}},{"a":"Shopstr.store","c":{"see offers":"y","create offers":"y","comment":""}},{"a":"Plebeian.market","c":{"see offers":"p","create offers":"p","comment":"p"}},{"a":"Conduit.market","c":{"see offers":"y","create offers":"y","comment":""}},{"a":"Synvya.com","c":{"see offers":"y","create offers":"y","comment":"p"}},{"a":"Amethyst","c":{"see offers":"","create offers":"","comment":""}},{"a":"Iris","c":{"see offers":"","create offers":"","comment":""}},{"a":"stacker.news agora","c":{"see offers":"n","create offers":"n","comment":"p"}}]},{"n":68,"t":"Deletion request (positive interoperability) nip-09","l":["nip","njump","nip-09","nip-9"],"h":["Deletion request","planned","comment"],"r":[{"a":"Damus","c":{"Deletion request":"n","planned":"y","comment":""}},{"a":"njump","c":{"Deletion request":"","planned":"","comment":"p"}},{"a":"Amethyst","c":{"Deletion request":"y","planned":"","comment":"?"}},{"a":"Coracle","c":{"Deletion request":"y","planned":"","comment":"p"}},{"a":"Cornychat","c":{"Deletion request":"y","planned":"","comment":""}},{"a":"Nostur","c":{"Deletion request":"y","planned":"","comment":"?"}},{"a":"Ditto","c":{"Deletion request":"y","planned":"","comment":""}},{"a":"Nos","c":{"Deletion request":"y","planned":"","comment":"p"}},{"a":"relay.tools","c":{"Deletion request":"y","planned":"","comment":"?"}},{"a":"ShopStr","c":{"Deletion request":"y","planned":"","comment":"?"}},{"a":"Voyage","c":{"Deletion request":"y","planned":"","comment":"p"}},{"a":"nostrarchive","c":{"Deletion request":"n","planned":"p","comment":"?"}},{"a":"Gossip","c":{"Deletion request":"y","planned":"","comment":"p"}},{"a":"noStrudel","c":{"Deletion request":"y","planned":"","comment":"?"}},{"a":"Lume","c":{"Deletion request":"y","planned":"","comment":""}},{"a":"Primal iOS","c":{"Deletion request":"y","planned":"","comment":""}},{"a":"nak","c":{"Deletion request":"y","planned":"","comment":"p"}},{"a":"Jumble","c":{"Deletion request":"y","planned":"","comment":"p"}}]},{"n":69,"t":"Outbox tracker (positive interoperability)","l":["missing","nip-11","outbox","nip-66","meme","kind-10002"],"h":["Outbox","Inbox","Algorithm","1yr Recall","Comment"],"r":[{"a":"Amethyst","c":{"Outbox":"y","Inbox":"y","Algorithm":"p","1yr Recall":"p","Comment":"p"}},{"a":"Coracle","c":{"Outbox":"y","Inbox":"y","Algorithm":"p","1yr Recall":"p","Comment":"p"}},{"a":"noStrudel","c":{"Outbox":"y","Inbox":"y","Algorithm":"p","1yr Recall":"p","Comment":"p"}},{"a":"Nostur","c":{"Outbox":"y","Inbox":"y","Algorithm":"p","1yr Recall":"p","Comment":"p"}},{"a":"Gossip","c":{"Outbox":"y","Inbox":"y","Algorithm":"p","1yr Recall":"p","Comment":"p"}},{"a":"ndk","c":{"Outbox":"y","Inbox":"y","Algorithm":"p","1yr Recall":"p","Comment":"p"}},{"a":"rust-nostr","c":{"Outbox":"y","Inbox":"y","Algorithm":"p","1yr Recall":"p","Comment":"p"}},{"a":"Voyage","c":{"Outbox":"y","Inbox":"y","Algorithm":"p","1yr Recall":"","Comment":"p"}},{"a":"Wisp","c":{"Outbox":"y","Inbox":"y","Algorithm":"p","1yr Recall":"p","Comment":"p"}},{"a":"nosotros","c":{"Outbox":"y","Inbox":"y","Algorithm":"p","1yr Recall":"","Comment":"p"}},{"a":"Primal","c":{"Outbox":"?","Inbox":"?","Algorithm":"?","1yr Recall":"","Comment":"p"}},{"a":"yakihonne (web)","c":{"Outbox":"y","Inbox":"y","Algorithm":"p","1yr Recall":"","Comment":"p"}},{"a":"yakihonne (mobile)","c":{"Outbox":"","Inbox":"y","Algorithm":"p","1yr Recall":"","Comment":"p"}},{"a":"ShopStr","c":{"Outbox":"n","Inbox":"n","Algorithm":"p","1yr Recall":"p","Comment":"p"}},{"a":"damus (iOS)","c":{"Outbox":"n","Inbox":"n","Algorithm":"p","1yr Recall":"p","Comment":"p"}},{"a":"Notedeck","c":{"Outbox":"y","Inbox":"y","Algorithm":"p","1yr Recall":"","Comment":"p"}},{"a":"Dart NDK","c":{"Outbox":"y","Inbox":"y","Algorithm":"p","1yr Recall":"","Comment":"p"}},{"a":"futr","c":{"Outbox":"y","Inbox":"y","Algorithm":"p","1yr Recall":"","Comment":"p"}},{"a":"nostrSDK","c":{"Outbox":"?","Inbox":"?","Algorithm":"?","1yr Recall":"","Comment":"p"}},{"a":"nak","c":{"Outbox":"y","Inbox":"y","Algorithm":"p","1yr Recall":"p","Comment":"p"}},{"a":"Jumble","c":{"Outbox":"y","Inbox":"y","Algorithm":"","1yr Recall":"","Comment":"p"}}]},{"n":70,"t":"Chess positive interoperability tracker NIP-64","l":["nip","nip-64"],"h":["Chess","planned","comment"],"r":[{"a":"Damus","c":{"Chess":"n","planned":"y","comment":""}},{"a":"Amethyst","c":{"Chess":"?","planned":"?","comment":"?"}},{"a":"Coracle","c":{"Chess":"?","planned":"?","comment":"?"}},{"a":"noStrudel","c":{"Chess":"?","planned":"?","comment":""}}]},{"n":71,"t":"NIP-62 Vanish request positive interoperability tracker","l":["nip-62","kind-62"],"h":["Vanish request","planned","comment"],"r":[{"a":"Nos","c":{"Vanish request":"y","planned":"p","comment":"p"}},{"a":"Damus","c":{"Vanish request":"n","planned":"","comment":""}},{"a":"Amethyst","c":{"Vanish request":"y","planned":"p","comment":"p"}},{"a":"Coracle","c":{"Vanish request":"n","planned":"n","comment":"p"}},{"a":"noStrudel","c":{"Vanish request":"n","planned":"n","comment":"p"}},{"a":"rust-nostr","c":{"Vanish request":"y","planned":"","comment":"p"}}]},{"n":72,"t":"Git on nostr positive interoperability NIP-34","l":["nip","gitnestr","GRASP","nip-34","shakespeare"],"h":[],"r":[]},{"n":73,"t":"NIP-46 nostr connect positive interop tracker","l":["nip","nip-46","aedile","devkit"],"h":["Nip-46","server","client","bunker:","nostrconnect:","create\\_account"],"r":[{"a":"Coracle","c":{"Nip-46":"y","server":"","client":"y","bunker:":"y","nostrconnect:":"y","create\\_account":"y"}},{"a":"noStrudel","c":{"Nip-46":"y","server":"","client":"y","bunker:":"y","nostrconnect:":"","create\\_account":""}},{"a":"Nostur","c":{"Nip-46":"y","server":"n","client":"y","bunker:":"y","nostrconnect:":"","create\\_account":""}},{"a":"Gossip","c":{"Nip-46":"y","server":"y","client":"n","bunker:":"y","nostrconnect:":"n","create\\_account":"n"}},{"a":"Highlighter","c":{"Nip-46":"y","server":"","client":"y","bunker:":"y","nostrconnect:":"","create\\_account":""}},{"a":"Wikifreedia","c":{"Nip-46":"y","server":"","client":"y","bunker:":"y","nostrconnect:":"","create\\_account":"y"}},{"a":"Snort","c":{"Nip-46":"y","server":"","client":"y","bunker:":"y","nostrconnect:":"","create\\_account":""}},{"a":"nostr,nests","c":{"Nip-46":"y","server":"","client":"y","bunker:":"y","nostrconnect:":"","create\\_account":"y"}},{"a":"ndk","c":{"Nip-46":"y","server":"y","client":"y","bunker:":"y","nostrconnect:":"","create\\_account":""}},{"a":"nak","c":{"Nip-46":"y","server":"y","client":"y","bunker:":"y","nostrconnect:":"","create\\_account":"y"}},{"a":"window.nostr.js","c":{"Nip-46":"y","server":"","client":"y","bunker:":"y","nostrconnect:":"","create\\_account":"y"}},{"a":"habla.news","c":{"Nip-46":"y","server":"","client":"y","bunker:":"y","nostrconnect:":"","create\\_account":""}},{"a":"Nostree.me","c":{"Nip-46":"y","server":"","client":"y","bunker:":"y","nostrconnect:":"","create\\_account":""}},{"a":"Badges.Page","c":{"Nip-46":"y","server":"","client":"y","bunker:":"y","nostrconnect:":"","create\\_account":""}},{"a":"Slidestr","c":{"Nip-46":"y","server":"","client":"y","bunker:":"y","nostrconnect:":"","create\\_account":""}},{"a":"Npub.cash","c":{"Nip-46":"y","server":"","client":"y","bunker:":"y","nostrconnect:":"","create\\_account":""}},{"a":"NostrApp.link","c":{"Nip-46":"y","server":"","client":"y","bunker:":"y","nostrconnect:":"y","create\\_account":"y"}},{"a":"nostr.band","c":{"Nip-46":"y","server":"","client":"y","bunker:":"y","nostrconnect:":"y","create\\_account":"y"}},{"a":"Creatr.Nostr.Wine","c":{"Nip-46":"y","server":"","client":"y","bunker:":"y","nostrconnect:":"","create\\_account":"y"}},{"a":"nostr-login","c":{"Nip-46":"y","server":"","client":"y","bunker:":"y","nostrconnect:":"y","create\\_account":"y"}},{"a":"next.nostrudel.ninja","c":{"Nip-46":"y","server":"","client":"y","bunker:":"y","nostrconnect:":"y","create\\_account":"y"}},{"a":"Amber","c":{"Nip-46":"y","server":"y","client":"","bunker:":"y","nostrconnect:":"y","create\\_account":""}},{"a":"nsec.app","c":{"Nip-46":"y","server":"y","client":"","bunker:":"y","nostrconnect:":"y","create\\_account":"y"}},{"a":"Npub.pro websites","c":{"Nip-46":"y","server":"","client":"y","bunker:":"y","nostrconnect:":"y","create\\_account":"y"}},{"a":"aedile","c":{"Nip-46":"n","server":"","client":"n","bunker:":"n","nostrconnect:":"n","create\\_account":"n"}},{"a":"keycast","c":{"Nip-46":"y","server":"","client":"","bunker:":"","nostrconnect:":"","create\\_account":""}},{"a":"nstart","c":{"Nip-46":"y","server":"y","client":"","bunker:":"y","nostrconnect:":"","create\\_account":""}},{"a":"applesauce","c":{"Nip-46":"y","server":"y","client":"","bunker:":"","nostrconnect:":"","create\\_account":""}},{"a":"Primal iOS","c":{"Nip-46":"y","server":"","client":"y","bunker:":"y","nostrconnect:":"","create\\_account":""}},{"a":"Primal Android","c":{"Nip-46":"y","server":"","client":"y","bunker:":"","nostrconnect:":"","create\\_account":""}},{"a":"Amethyst desktop","c":{"Nip-46":"y","server":"y","client":"","bunker:":"y","nostrconnect:":"","create\\_account":""}},{"a":"Jumble","c":{"Nip-46":"y","server":"","client":"y","bunker:":"y","nostrconnect:":"","create\\_account":""}}]},{"n":74,"t":"Multi-column positive interop placeholder","l":["lume","rabbit","notedeck"],"h":[],"r":[]},{"n":77,"t":"Nostr wallet connect [NIP-47] Positive Interoperability Tracker NWC","l":["nwc","zaps  \u26a1","nip-47"],"h":["NWC","comment"],"r":[{"a":"Damus","c":{"NWC":"y","comment":""}},{"a":"Alby Extension","c":{"NWC":"y","comment":""}},{"a":"Alby Go","c":{"NWC":"y","comment":""}},{"a":"Alby Hub","c":{"NWC":"y","comment":"p"}},{"a":"CoinOS","c":{"NWC":"y","comment":""}},{"a":"Wallet of satoshi","c":{"NWC":"n","comment":""}},{"a":"Mutiny","c":{"NWC":"y","comment":""}},{"a":"Fountain","c":{"NWC":"p","comment":""}},{"a":"Amethyst","c":{"NWC":"y","comment":"p"}},{"a":"Coracle","c":{"NWC":"y","comment":""}},{"a":"noStrudel","c":{"NWC":"y","comment":""}},{"a":"Nostur","c":{"NWC":"y","comment":""}},{"a":"Gossip","c":{"NWC":"n","comment":""}},{"a":"Yana","c":{"NWC":"y","comment":""}},{"a":"Cornychat","c":{"NWC":"y","comment":""}},{"a":"comingle","c":{"NWC":"n","comment":"p"}},{"a":"Snort","c":{"NWC":"y","comment":"p"}},{"a":"Zap.Stream","c":{"NWC":"y","comment":"p"}},{"a":"wavlake","c":{"NWC":"y","comment":"p"}},{"a":"Wherostr","c":{"NWC":"y","comment":""}},{"a":"Noogle","c":{"NWC":"y","comment":""}},{"a":"NostrDVM","c":{"NWC":"y","comment":""}},{"a":"Lifpay","c":{"NWC":"y","comment":"p"}},{"a":"Fountain","c":{"NWC":"p","comment":""}},{"a":"Olas","c":{"NWC":"p","comment":""}},{"a":"Zeus","c":{"NWC":"y","comment":"p"}},{"a":"electrum","c":{"NWC":"y","comment":"p"}},{"a":"Boardwalk Cash","c":{"NWC":"y","comment":"p"}},{"a":"ShopStr","c":{"NWC":"y","comment":"p"}},{"a":"Mostro Mobile","c":{"NWC":"y","comment":"p"}},{"a":"Primal Android","c":{"NWC":"y","comment":""}},{"a":"Wisp","c":{"NWC":"?","comment":""}},{"a":"keychat","c":{"NWC":"y","comment":"p"}},{"a":"Notedeck","c":{"NWC":"y","comment":"p"}},{"a":"Jumble","c":{"NWC":"","comment":"p"}}]},{"n":78,"t":"Migrating your app to nostr: Best practices & lessons learned","l":["best-practice","fountain","migrate-to-nostr"],"h":[],"r":[]},{"n":79,"t":"WIP: publish music listens as nostr events","l":[],"h":[],"r":[]},{"n":80,"t":"Generic reply (non-kind1) positive interoperability tracker NIP-22 (kind-1111)","l":["reply","nip","nip-22","olas","comment","kind-1111"],"h":["Read","Create","comment"],"r":[{"a":"Voyage","c":{"Read":"y","Create":"","comment":""}},{"a":"Amethyst","c":{"Read":"y","Create":"?","comment":""}},{"a":"Coracle","c":{"Read":"y","Create":"y","comment":""}},{"a":"noStrudel","c":{"Read":"y","Create":"","comment":"p"}},{"a":"Olas web","c":{"Read":"y","Create":"y","comment":""}},{"a":"Olas mobile","c":{"Read":"y","Create":"y","comment":""}},{"a":"gitworkshop","c":{"Read":"y","Create":"y","comment":""}},{"a":"Longform.space","c":{"Read":"y","Create":"y","comment":""}},{"a":"nocomment","c":{"Read":"y","Create":"y","comment":"p"}},{"a":"njump.me, nostr.eu etc.","c":{"Read":"y","Create":"n","comment":"p"}},{"a":"Gossip","c":{"Read":"y","Create":"y","comment":"p"}},{"a":"nostrmo","c":{"Read":"y","Create":"","comment":"p"}},{"a":"Txinfo","c":{"Read":"y","Create":"y","comment":"p"}},{"a":"nostria","c":{"Read":"y","Create":"y","comment":""}},{"a":"nak","c":{"Read":"y","Create":"y","comment":"p"}},{"a":"Jumble","c":{"Read":"y","Create":"y","comment":"p"}},{"a":"Nostur","c":{"Read":"y","Create":"","comment":"p"}}]},{"n":82,"t":"Lists [NIP-51] Positive Interoperability Tracker","l":["nip-51","follow-packs","kind-39089","kind-10000","kind-30000","kind-30003"],"h":["Nip-51","kind30003","kind30000","**kind10000*","kind10003","kind 30015","kind 39089","comment"],"r":[{"a":"Cornychat","c":{"Nip-51":"y","kind30003":"","kind30000":"","**kind10000*":"","kind10003":"","kind 30015":"","kind 39089":"","comment":""}},{"a":"Damus","c":{"Nip-51":"","kind30003":"","kind30000":"","**kind10000*":"","kind10003":"","kind 30015":"","kind 39089":"","comment":""}},{"a":"Voyage","c":{"Nip-51":"y","kind30003":"","kind30000":"y","**kind10000*":"y","kind10003":"y","kind 30015":"y","kind 39089":"","comment":""}},{"a":"Gossip","c":{"Nip-51":"y","kind30003":"","kind30000":"y","**kind10000*":"y","kind10003":"y","kind 30015":"","kind 39089":"","comment":"p"}},{"a":"Amethyst","c":{"Nip-51":"y","kind30003":"y","kind30000":"y","**kind10000*":"","kind10003":"","kind 30015":"","kind 39089":"","comment":"p"}},{"a":"Coracle","c":{"Nip-51":"y","kind30003":"y","kind30000":"y","**kind10000*":"y","kind10003":"","kind 30015":"","kind 39089":"","comment":"p"}},{"a":"noStrudel","c":{"Nip-51":"","kind30003":"y","kind30000":"","**kind10000*":"","kind10003":"","kind 30015":"","kind 39089":"","comment":"p"}},{"a":"following.space","c":{"Nip-51":"","kind30003":"","kind30000":"","**kind10000*":"","kind10003":"","kind 30015":"","kind 39089":"y","comment":"p"}},{"a":"Nostur","c":{"Nip-51":"y","kind30003":"y","kind30000":"y","**kind10000*":"","kind10003":"","kind 30015":"","kind 39089":"","comment":"p"}},{"a":"Primal","c":{"Nip-51":"","kind30003":"","kind30000":"","**kind10000*":"","kind10003":"","kind 30015":"","kind 39089":"","comment":"p"}},{"a":"Notedeck","c":{"Nip-51":"","kind30003":"","kind30000":"","**kind10000*":"","kind10003":"","kind 30015":"","kind 39089":"","comment":"p"}},{"a":"Jumble","c":{"Nip-51":"y","kind30003":"y","kind30000":"y","**kind10000*":"","kind10003":"","kind 30015":"","kind 39089":"","comment":"p"}},{"a":"njump","c":{"Nip-51":"y","kind30003":"","kind30000":"y","**kind10000*":"","kind10003":"","kind 30015":"","kind 39089":"","comment":"p"}}]},{"n":83,"t":"Live event NIP-53 +other stream formats positive interoperability","l":["damus","primal","zapstream","nip","nip-53"],"h":["view NIP-53 (zapstream) support","create nip-53 livestream","view .webm","view HLS","comment"],"r":[{"a":"Zap.Stream","c":{"view NIP-53 (zapstream) support":"y","create nip-53 livestream":"y","view .webm":"n","view HLS":"n","comment":""}},{"a":"Damus","c":{"view NIP-53 (zapstream) support":"n","create nip-53 livestream":"n","view .webm":"n","view HLS":"y","comment":""}},{"a":"Primal","c":{"view NIP-53 (zapstream) support":"n","create nip-53 livestream":"n","view .webm":"y","view HLS":"n","comment":""}},{"a":"Amethyst","c":{"view NIP-53 (zapstream) support":"y","create nip-53 livestream":"","view .webm":"y","view HLS":"y","comment":"p"}},{"a":"noStrudel","c":{"view NIP-53 (zapstream) support":"y","create nip-53 livestream":"n","view .webm":"y","view HLS":"y","comment":"p"}},{"a":"Nostur","c":{"view NIP-53 (zapstream) support":"y","create nip-53 livestream":"n","view .webm":"n","view HLS":"y","comment":""}},{"a":"Coracle","c":{"view NIP-53 (zapstream) support":"n","create nip-53 livestream":"n","view .webm":"y","view HLS":"n","comment":""}},{"a":"Iris","c":{"view NIP-53 (zapstream) support":"y","create nip-53 livestream":"","view .webm":"","view HLS":"","comment":""}},{"a":"Phoenix(snort)","c":{"view NIP-53 (zapstream) support":"y","create nip-53 livestream":"","view .webm":"","view HLS":"","comment":""}},{"a":"applesauce","c":{"view NIP-53 (zapstream) support":"","create nip-53 livestream":"","view .webm":"","view HLS":"","comment":"p"}},{"a":"shosho","c":{"view NIP-53 (zapstream) support":"y","create nip-53 livestream":"y","view .webm":"","view HLS":"","comment":"p"}},{"a":"applesauce","c":{"view NIP-53 (zapstream) support":"y","create nip-53 livestream":"","view .webm":"","view HLS":"","comment":""}}]},{"n":84,"t":"Audio Spaces Positive Interoperability Tracker","l":["nip-53","kind-30311"],"h":["Nip-53","NIP-52","comment"],"r":[{"a":"Nests","c":{"Nip-53":"y","NIP-52":"","comment":""}},{"a":"Cornychat","c":{"Nip-53":"y","NIP-52":"y","comment":"p"}},{"a":"Hivetalk","c":{"Nip-53":"n","NIP-52":"n","comment":"p"}},{"a":"Amethyst","c":{"Nip-53":"y","NIP-52":"y","comment":"p"}}]},{"n":85,"t":"Pinned notes: pinned longform positive interoperability tracker","l":["nip-51","nip-23"],"h":["Nip-51 pinned shortform 10001","NIP-51 pinned longform 10023","comment"],"r":[{"a":"Damus","c":{"Nip-51 pinned shortform 10001":"n","NIP-51 pinned longform 10023":"n","comment":""}}]},{"n":86,"t":"nip-66 positive interoperability tracker","l":["relay","nip-66","draft-NIP","nadar","nostr.watch","kind-1066"],"h":[],"r":[]},{"n":93,"t":"Relay based groups [NIP-29] Positive Interoperability Tracker","l":["communities","relay","nip-29"],"h":["Nip-29","comment"],"r":[{"a":"https://groups.nip29.com/","c":{"Nip-29":"y","comment":"p"}},{"a":"relay29 fiatjaf turn strfry into nip-29 relay","c":{"Nip-29":"p","comment":"p"}},{"a":"Seer","c":{"Nip-29":"p","comment":"p"}},{"a":"0xchat","c":{"Nip-29":"p","comment":"p"}},{"a":"nostrmo","c":{"Nip-29":"p","comment":"p"}},{"a":"chachi","c":{"Nip-29":"y","comment":"p"}},{"a":"Flotilla","c":{"Nip-29":"y","comment":"y"}},{"a":"nak","c":{"Nip-29":"y","comment":"p"}},{"a":"Zap.cooking","c":{"Nip-29":"y","comment":""}}]},{"n":96,"t":"Convert emojis for mastodon bridge","l":["kind7","best-practice"],"h":["mastodon emoji formqt","Metric A","B","C","comment"],"r":[{"a":"Damus","c":{"mastodon emoji formqt":"?","Metric A":"?","B":"?","C":"","comment":""}},{"a":"Soapbox","c":{"mastodon emoji formqt":"?","Metric A":"?","B":"?","C":"","comment":""}},{"a":"Amethyst","c":{"mastodon emoji formqt":"?","Metric A":"?","B":"?","C":"","comment":""}},{"a":"Coracle","c":{"mastodon emoji formqt":"?","Metric A":"?","B":"?","C":"","comment":""}},{"a":"noStrudel","c":{"mastodon emoji formqt":"?","Metric A":"?","B":"","C":"","comment":""}}]},{"n":97,"t":"Long Form Note [NIP-23] Positive Interoperability Tracker","l":["damus","coracle","primal","highlighter","gossip","habla"],"h":["View","Publish","comment"],"r":[{"a":"https://untype.app/","c":{"View":"","Publish":"y","comment":"p"}},{"a":"comet.md","c":{"View":"n","Publish":"y","comment":""}},{"a":"Texstr","c":{"View":"y","Publish":"y","comment":""}},{"a":"notestack.com","c":{"View":"y","Publish":"y","comment":""}},{"a":"YakiHonne","c":{"View":"y","Publish":"y","comment":""}},{"a":"habla.news","c":{"View":"y","Publish":"y","comment":""}},{"a":"Highlighter","c":{"View":"y","Publish":"y","comment":""}},{"a":"Primal","c":{"View":"y","Publish":"y","comment":"p"}},{"a":"Zap.cooking","c":{"View":"y","Publish":"y","comment":"p"}},{"a":"pareto.space","c":{"View":"y","Publish":"","comment":"p"}},{"a":"njump","c":{"View":"y","Publish":"n","comment":"p"}},{"a":"Damus","c":{"View":"y","Publish":"n","comment":"p"}},{"a":"Amethyst","c":{"View":"y","Publish":"n","comment":""}},{"a":"Coracle","c":{"View":"y","Publish":"n","comment":""}},{"a":"Gossip","c":{"View":"y","Publish":"n","comment":"p"}},{"a":"Nostur","c":{"View":"y","Publish":"n","comment":"p"}},{"a":"nostr.band","c":{"View":"n","Publish":"n","comment":""}},{"a":"Longform.space","c":{"View":"y","Publish":"","comment":"p"}},{"a":"makimono/lumilumi","c":{"View":"y","Publish":"y","comment":""}},{"a":"decentnewsroom.com","c":{"View":"y","Publish":"y","comment":""}},{"a":"Jumble","c":{"View":"y","Publish":"","comment":"p"}}]},{"n":99,"t":"NIP-XX: Smart Widgets - Interactive Components for Nostr","l":["draft-NIP","widgets"],"h":["Nip-??","comment"],"r":[{"a":"YakiHonne","c":{"Nip-??":"y","comment":""}}]},{"n":100,"t":"Android signer [NIP-55] Positive Interoperability Tracker","l":["bounty","android","nip-55"],"h":["Nip-55","comment"],"r":[{"a":"Amber","c":{"Nip-55":"y","comment":"p"}},{"a":"0xchat","c":{"Nip-55":"y","comment":"p"}},{"a":"Yana","c":{"Nip-55":"y","comment":"p"}},{"a":"nostrmo","c":{"Nip-55":"y","comment":"p"}},{"a":"Fountain","c":{"Nip-55":"y","comment":"?"}},{"a":"Voyage","c":{"Nip-55":"y","comment":"p"}},{"a":"Coracle","c":{"Nip-55":"y","comment":"p"}},{"a":"nowser","c":{"Nip-55":"p","comment":"p"}},{"a":"nostr signer capacitor plugin","c":{"Nip-55":"p","comment":"p"}},{"a":"Primal Android","c":{"Nip-55":"y","comment":""}},{"a":"Citrine","c":{"Nip-55":"y","comment":"p"}},{"a":"Aegis","c":{"Nip-55":"y","comment":"p"}},{"a":"Keep Android","c":{"Nip-55":"n","comment":"p"}},{"a":"Wisp","c":{"Nip-55":"?","comment":""}},{"a":"Samizdat","c":{"Nip-55":"?","comment":""}},{"a":"Noornote","c":{"Nip-55":"?","comment":""}},{"a":"Unfiltered","c":{"Nip-55":"n","comment":"p"}},{"a":"Prism","c":{"Nip-55":"n","comment":"p"}},{"a":"Amethyst","c":{"Nip-55":"y","comment":"p"}}]},{"n":101,"t":"Maps! Geohash / G tag Positive Interoperability Tracker","l":["geohash","kind-20000","bitchat"],"h":["G Tag","read","write","comment"],"r":[{"a":"Amethyst","c":{"G Tag":"y","read":"y","write":"y","comment":"p"}},{"a":"comingle","c":{"G Tag":"y","read":"y","write":"y","comment":""}},{"a":"zapin.me","c":{"G Tag":"y","read":"y","write":"y","comment":""}},{"a":"whereostr","c":{"G Tag":"y","read":"y","write":"?","comment":""}},{"a":"https://notes.trustroots.org/","c":{"G Tag":"y","read":"y","write":"?","comment":""}},{"a":"Npub.pro","c":{"G Tag":"y","read":"y","write":"n","comment":"p"}},{"a":"https://Treasures.to","c":{"G Tag":"y","read":"y","write":"y","comment":"p"}},{"a":"bitchat","c":{"G Tag":"y","read":"y","write":"y","comment":"p"}},{"a":"Bitchat-world-view","c":{"G Tag":"y","read":"y","write":"y","comment":"p"}},{"a":"Coolr.chat","c":{"G Tag":"y","read":"y","write":"y","comment":"p"}}]},{"n":103,"t":"Proof of work [NIP-13] Positive Interoperability Tracker (spam, replyguy & discoverability)","l":["nip","nip-13","pow"],"h":["Nip-13","show PoW","create post with POW","does POW reduce spam on this app?","comment"],"r":[{"a":"Damus","c":{"Nip-13":"n","show PoW":"p","create post with POW":"n","does POW reduce spam on this app?":"","comment":"p"}},{"a":"Getwired.app","c":{"Nip-13":"y","show PoW":"y","create post with POW":"y","does POW reduce spam on this app?":"","comment":""}},{"a":"Ditto","c":{"Nip-13":"y","show PoW":"y","create post with POW":"n","does POW reduce spam on this app?":"y","comment":"p"}},{"a":"Wherostr","c":{"Nip-13":"y","show PoW":"y","create post with POW":"y","does POW reduce spam on this app?":"","comment":""}},{"a":"Amethyst","c":{"Nip-13":"y","show PoW":"y","create post with POW":"n","does POW reduce spam on this app?":"","comment":""}},{"a":"Primal","c":{"Nip-13":"y","show PoW":"y","create post with POW":"n","does POW reduce spam on this app?":"","comment":"p"}},{"a":"Gossip","c":{"Nip-13":"y","show PoW":"y","create post with POW":"y","does POW reduce spam on this app?":"","comment":"p"}},{"a":"Lume","c":{"Nip-13":"y","show PoW":"y","create post with POW":"y","does POW reduce spam on this app?":"?","comment":"p"}},{"a":"nak","c":{"Nip-13":"y","show PoW":"y","create post with POW":"y","does POW reduce spam on this app?":"","comment":"p"}},{"a":"Jumble","c":{"Nip-13":"y","show PoW":"","create post with POW":"y","does POW reduce spam on this app?":"","comment":"p"}}]},{"n":104,"t":"p2p sats book [kind 38383;NIP-69] Positive Interoperability Tracker","l":["draft-NIP","robosats","mostro","kind-38383","nip-69","kind-38382"],"h":["see kind-38382","post kind-38383","comment"],"r":[{"a":"mostro","c":{"see kind-38382":"y","post kind-38383":"y","comment":""}},{"a":"robosats","c":{"see kind-38382":"y","post kind-38383":"y","comment":""}},{"a":"lnp2pbot","c":{"see kind-38382":"y","post kind-38383":"y","comment":""}},{"a":"peach","c":{"see kind-38382":"y","post kind-38383":"y","comment":""}},{"a":"hodlhodl","c":{"see kind-38382":"y","post kind-38383":"y","comment":""}},{"a":"p2p.band","c":{"see kind-38382":"y","post kind-38383":"y","comment":"p"}}]},{"n":106,"t":"torrents [NIP-35] Positive Interoperability Tracker","l":["nip-89","nip-35"],"h":["Nip-35","see","write","comment"],"r":[{"a":"Coracle","c":{"Nip-35":"p","see":"p","write":"n","comment":""}},{"a":"dtan.xyz","c":{"Nip-35":"y","see":"y","write":"y","comment":""}},{"a":"noStrudel","c":{"Nip-35":"y","see":"y","write":"y","comment":""}},{"a":"dtan server over dht+nostr","c":{"Nip-35":"y","see":"y","write":"y","comment":"p"}},{"a":"Amethyst","c":{"Nip-35":"y","see":"y","write":"n","comment":"p"}}]},{"n":107,"t":"cashu [NIP-60] Positive Interoperability Tracker","l":["zaps  \u26a1","highlighter","ndk","draft-NIP","cashu","nip-60"],"h":["Nip-60","comment"],"r":[{"a":"Nutsack","c":{"Nip-60":"y","comment":""}},{"a":"NDK-mobile","c":{"Nip-60":"y","comment":"p"}},{"a":"https://lnw.cash/","c":{"Nip-60":"y","comment":""}},{"a":"https://nuts.cash/","c":{"Nip-60":"y","comment":""}},{"a":"https://sovereign.app/","c":{"Nip-60":"y","comment":""}},{"a":"https://highlighter.com/","c":{"Nip-60":"y","comment":""}},{"a":"NostrDVM","c":{"Nip-60":"y","comment":""}},{"a":"ShopStr","c":{"Nip-60":"y","comment":""}},{"a":"safebox","c":{"Nip-60":"p","comment":""}},{"a":"honeypot","c":{"Nip-60":"p","comment":""}},{"a":"boardwalkcash","c":{"Nip-60":"y","comment":"p"}},{"a":"https://cypherflow.ai/","c":{"Nip-60":"y","comment":"p"}}]},{"n":115,"t":"Replaceable Events Placeholder","l":[],"h":["Nip-XX","Metric A","B","C","comment"],"r":[{"a":"Amethyst","c":{"Nip-XX":"?","Metric A":"?","B":"?","C":"","comment":""}}]},{"n":118,"t":"Edit and see edited notes Positive Interoperability Tracker","l":["damus","amethyst","kind1","kind-5"],"h":["See edited notes","Edit Posts","comment"],"r":[{"a":"Damus","c":{"See edited notes":"n","Edit Posts":"n","comment":"p"}},{"a":"Amethyst","c":{"See edited notes":"y","Edit Posts":"y","comment":""}},{"a":"noStrudel","c":{"See edited notes":"y","Edit Posts":"n","comment":"p"}},{"a":"njump","c":{"See edited notes":"n","Edit Posts":"n","comment":"p"}},{"a":"Gossip","c":{"See edited notes":"n","Edit Posts":"n","comment":"p"}}]},{"n":120,"t":"Annotations Positive Interoperability Tracker","l":["coracle","gossip","annotations"],"h":["create annotations","**see annotations","comment"],"r":[{"a":"Coracle","c":{"create annotations":"y","**see annotations":"y","comment":"p"}},{"a":"Gossip","c":{"create annotations":"y","**see annotations":"y","comment":""}}]},{"n":124,"t":"Feeds Positive Interoperability Tracker Placeholder (f/k/a columns)","l":["nip-51","feeds","request-for-comment","lume","rabbit","notedeck"],"h":["See Columns","Create Columns","see deck","create deck","comment"],"r":[{"a":"Notedeck","c":{"See Columns":"y","Create Columns":"y","see deck":"y","create deck":"","comment":"p"}},{"a":"rabbit","c":{"See Columns":"y","Create Columns":"y","see deck":"y","create deck":"","comment":"p"}},{"a":"Lume","c":{"See Columns":"y","Create Columns":"y","see deck":"y","create deck":"","comment":"p"}},{"a":"nosotros","c":{"See Columns":"y","Create Columns":"y","see deck":"","create deck":"","comment":"p"}},{"a":"streets","c":{"See Columns":"?","Create Columns":"?","see deck":"","create deck":"","comment":"p"}},{"a":"kanbanstr","c":{"See Columns":"?","Create Columns":"?","see deck":"","create deck":"","comment":"p"}},{"a":"gitplaza","c":{"See Columns":"?","Create Columns":"?","see deck":"","create deck":"","comment":"p"}},{"a":"Coracle","c":{"See Columns":"p","Create Columns":"y","see deck":"","create deck":"","comment":"p"}}]},{"n":125,"t":"Negentropy sync NIP-77 placeholder","l":["relay","nip-77","negentropy","performance"],"h":["Nip-77","comment"],"r":[{"a":"Strfry","c":{"Nip-77":"y","comment":""}},{"a":"khatru","c":{"Nip-77":"y","comment":"p"}},{"a":"go-nostr","c":{"Nip-77":"y","comment":""}},{"a":"negentropy.net","c":{"Nip-77":"y","comment":"p"}},{"a":"Coracle","c":{"Nip-77":"y","comment":"p"}},{"a":"Flotilla","c":{"Nip-77":"y","comment":"p"}},{"a":"chorus","c":{"Nip-77":"n","comment":"p"}},{"a":"Gossip","c":{"Nip-77":"n","comment":"p"}},{"a":"https://relay.netstr.io/","c":{"Nip-77":"y","comment":"p"}}]},{"n":126,"t":"DVM Feeds Positive Interoperability Tracker","l":["dvm","feeds","kind-5300"],"h":["See DVM Feeds","Publish DVM Feeds","comment"],"r":[{"a":"Amethyst","c":{"See DVM Feeds":"y","Publish DVM Feeds":"n","comment":"p"}},{"a":"noStrudel","c":{"See DVM Feeds":"y","Publish DVM Feeds":"n","comment":"p"}},{"a":"Primal","c":{"See DVM Feeds":"y","Publish DVM Feeds":"p","comment":"p"}}]},{"n":128,"t":"Protected events [NIP-70] Positive Interoperability Tracker","l":["relay","strfry","nip-70","khatru","noteguard"],"h":["NIP-70"],"r":[{"a":"Strfry","c":{"NIP-70":"p"}},{"a":"khatru","c":{"NIP-70":"y"}},{"a":"noteguard","c":{"NIP-70":"y"}},{"a":"satellite.earth","c":{"NIP-70":"p"}},{"a":"nostr-rs-relay","c":{"NIP-70":"p"}},{"a":"nostream","c":{"NIP-70":"p"}},{"a":"nostr-relay-nestjs","c":{"NIP-70":"p"}},{"a":"grain","c":{"NIP-70":"p"}},{"a":"mattn-nostr-relay","c":{"NIP-70":"p"}},{"a":"chorus","c":{"NIP-70":"y"}},{"a":"Jumble","c":{"NIP-70":"y"}},{"a":"rust-nostr LocalRelayBuilder","c":{"NIP-70":"p"}},{"a":"Amethyst","c":{"NIP-70":""}}]},{"n":129,"t":"Podcasting with Nostr as Social Layer Positive Interoperability Tracker","l":["fountain","podcast","request-for-comment"],"h":["Spec A","Spec B","comment"],"r":[{"a":"Fountain","c":{"Spec A":"","Spec B":"","comment":""}}]},{"n":130,"t":"Picture First Feeds Positive Interoperability Tracker NIP-68 ","l":["nip-22","olas","nip-68","kind-20"],"h":["see","create","comment"],"r":[{"a":"Olas","c":{"see":"y","create":"y","comment":""}},{"a":"Amethyst","c":{"see":"y","create":"y","comment":""}},{"a":"Nostur","c":{"see":"y","create":"y","comment":""}},{"a":"noStrudel","c":{"see":"y","create":"y","comment":"p"}},{"a":"Ditto","c":{"see":"y","create":"y","comment":"p"}},{"a":"Lumina","c":{"see":"y","create":"y","comment":""}},{"a":"Jumble","c":{"see":"y","create":"y","comment":""}},{"a":"Alexandria","c":{"see":"y","create":"y","comment":""}},{"a":"Coracle","c":{"see":"y","create":"y","comment":""}},{"a":"Waves","c":{"see":"y","create":"y","comment":""}},{"a":"Nostr.build","c":{"see":"y","create":"y","comment":"p"}},{"a":"Primal","c":{"see":"y","create":"n","comment":"p"}}]},{"n":131,"t":"Link external social accounts [NIP-39] Positive Interoperability Tracker","l":["amethyst","nip-39","kind-10011"],"h":["See","Modify","comment"],"r":[{"a":"Ditto","c":{"See":"p","Modify":"n","comment":"p"}},{"a":"Amethyst","c":{"See":"y","Modify":"y","comment":"p"}},{"a":"Gossip","c":{"See":"n","Modify":"n","comment":""}}]},{"n":132,"t":" User-Defined Custom Profile Fields [NIP-24] Positive Interoperability Tracker","l":["amethyst","gossip","ditto","draft-NIP","kind0","nos-social"],"h":["Write","Read","comment"],"r":[{"a":"Ditto","c":{"Write":"y","Read":"y","comment":"p"}},{"a":"Nos","c":{"Write":"y","Read":"y","comment":""}},{"a":"Gossip","c":{"Write":"n","Read":"n","comment":"p"}},{"a":"Amethyst","c":{"Write":"n","Read":"n","comment":"p"}}]},{"n":133,"t":"imeta/media attachments [NIP-92] Positive Interoperability Tracker","l":["damus","coracle","amethyst","nip-92","media","imeta"],"h":["adds","x","blurhash","m","dim","size","fallback","comment"],"r":[{"a":"Ditto","c":{"adds":"y","x":"y","blurhash":"y","m":"","dim":"","size":"","fallback":"","comment":""}},{"a":"mostr","c":{"adds":"y","x":"y","blurhash":"y","m":"","dim":"","size":"","fallback":"","comment":""}},{"a":"Amethyst","c":{"adds":"y","x":"p","blurhash":"p","m":"p","dim":"p","size":"p","fallback":"n","comment":""}},{"a":"Coracle","c":{"adds":"y","x":"","blurhash":"","m":"","dim":"","size":"","fallback":"","comment":""}},{"a":"Damus","c":{"adds":"y","x":"","blurhash":"p","m":"","dim":"p","size":"","fallback":"","comment":""}},{"a":"Gossip","c":{"adds":"y","x":"p","blurhash":"p","m":"p","dim":"p","size":"p","fallback":"n","comment":"p"}},{"a":"Primal","c":{"adds":"","x":"","blurhash":"","m":"","dim":"","size":"","fallback":"","comment":""}},{"a":"Olas","c":{"adds":"y","x":"y","blurhash":"y","m":"y","dim":"y","size":"y","fallback":"","comment":""}},{"a":"olas  web","c":{"adds":"","x":"","blurhash":"y","m":"","dim":"","size":"","fallback":"","comment":""}},{"a":"Notedeck","c":{"adds":"","x":"","blurhash":"","m":"","dim":"","size":"","fallback":"","comment":""}},{"a":"divine","c":{"adds":"y","x":"","blurhash":"","m":"","dim":"","size":"","fallback":"","comment":"p"}},{"a":"Jumble","c":{"adds":"y","x":"","blurhash":"","m":"","dim":"","size":"","fallback":"","comment":"p"}},{"a":"Nostur","c":{"adds":"y","x":"","blurhash":"y","m":"","dim":"","size":"","fallback":"","comment":"p"}},{"a":"njump","c":{"adds":"p","x":"","blurhash":"","m":"","dim":"","size":"","fallback":"","comment":"p"}}]},{"n":135,"t":"Search [NIP-50] Positive Interoperability Tracker","l":["ditto","search","nip-50"],"h":["search <string>","spam filter","domain","language","sentiment","nsfw","comment"],"r":[{"a":"nosey.vercel.app","c":{"search <string>":"y","spam filter":"?","domain":"?","language":"","sentiment":"","nsfw":"","comment":""}},{"a":"nostr.band","c":{"search <string>":"y","spam filter":"?","domain":"?","language":"","sentiment":"","nsfw":"","comment":""}},{"a":"nos.today","c":{"search <string>":"y","spam filter":"?","domain":"?","language":"","sentiment":"","nsfw":"","comment":""}},{"a":"advanced nostr search","c":{"search <string>":"y","spam filter":"?","domain":"?","language":"","sentiment":"","nsfw":"","comment":""}},{"a":"Ditto","c":{"search <string>":"y","spam filter":"","domain":"y","language":"y","sentiment":"","nsfw":"","comment":""}},{"a":"Coracle","c":{"search <string>":"y","spam filter":"","domain":"","language":"","sentiment":"","nsfw":"","comment":""}},{"a":"Gossip","c":{"search <string>":"y","spam filter":"","domain":"","language":"","sentiment":"","nsfw":"","comment":"p"}},{"a":"https://search.dergigi.com/","c":{"search <string>":"y","spam filter":"","domain":"","language":"","sentiment":"","nsfw":"","comment":""}},{"a":"nak","c":{"search <string>":"y","spam filter":"","domain":"","language":"","sentiment":"","nsfw":"","comment":"p"}},{"a":"Notedeck","c":{"search <string>":"y","spam filter":"","domain":"","language":"","sentiment":"","nsfw":"","comment":"p"}},{"a":"Jumble","c":{"search <string>":"y","spam filter":"","domain":"","language":"","sentiment":"","nsfw":"","comment":"p"}},{"a":"Damus","c":{"search <string>":"","spam filter":"","domain":"","language":"","sentiment":"","nsfw":"","comment":"p"}},{"a":"Amethyst","c":{"search <string>":"y","spam filter":"","domain":"","language":"","sentiment":"","nsfw":"","comment":"p"}},{"a":"Primal","c":{"search <string>":"y","spam filter":"","domain":"","language":"","sentiment":"","nsfw":"","comment":"p"}}]},{"n":136,"t":"Reviews [NIP-??] Positive Interoperability Tracker","l":["coracle","amethyst","marketplace","draft-NIP","reviews","shopstr"],"h":["see reviews","create reviews","comment"],"r":[{"a":"Coracle","c":{"see reviews":"y","create reviews":"y","comment":"p"}},{"a":"Amethyst","c":{"see reviews":"p","create reviews":"p","comment":"p"}},{"a":"ShopStr","c":{"see reviews":"y","create reviews":"y","comment":"p"}},{"a":"PlebeianMarket","c":{"see reviews":"p","create reviews":"p","comment":""}}]},{"n":140,"t":"http auth [NIP-98] Positive Interoperability Tracker","l":["nip-98"],"h":["Nip-98","comment"],"r":[{"a":"Damus","c":{"Nip-98":"y","comment":"p"}},{"a":"Nostr.build","c":{"Nip-98":"y","comment":"p"}},{"a":"nsec.app","c":{"Nip-98":"y","comment":""}},{"a":"Npub.pro","c":{"Nip-98":"y","comment":""}},{"a":"Zap.Stream","c":{"Nip-98":"y","comment":"p"}},{"a":"Amethyst","c":{"Nip-98":"y","comment":"?"}},{"a":"NostrDVM","c":{"Nip-98":"y","comment":""}},{"a":"sigit.io","c":{"Nip-98":"y","comment":""}},{"a":"Stacker.news","c":{"Nip-98":"y","comment":"p"}},{"a":"Ditto","c":{"Nip-98":"y","comment":"p"}},{"a":"Nostr tools","c":{"Nip-98":"y","comment":""}},{"a":"Nostrify","c":{"Nip-98":"y","comment":""}}]},{"n":144,"t":"Nostr address [NIP-05] Positive Interoperability Tracker","l":["ditto","onboarding","nos-social","nip-05","nostr-address","nip-5"],"h":["Read","Edit","Emphasis UI","comment"],"r":[{"a":"Ditto","c":{"Read":"y","Edit":"y","Emphasis UI":"y","comment":"p"}},{"a":"Damus","c":{"Read":"y","Edit":"y","Emphasis UI":"","comment":""}},{"a":"Amethyst","c":{"Read":"y","Edit":"y","Emphasis UI":"n","comment":"p"}},{"a":"Coracle","c":{"Read":"y","Edit":"y","Emphasis UI":"y","comment":""}},{"a":"noStrudel","c":{"Read":"y","Edit":"y","Emphasis UI":"","comment":""}},{"a":"Nos","c":{"Read":"y","Edit":"y","Emphasis UI":"","comment":""}},{"a":"Gossip","c":{"Read":"y","Edit":"","Emphasis UI":"","comment":"p"}},{"a":"nak","c":{"Read":"y","Edit":"","Emphasis UI":"","comment":"p"}},{"a":"Notedeck","c":{"Read":"y","Edit":"","Emphasis UI":"","comment":"p"}},{"a":"Jumble","c":{"Read":"y","Edit":"","Emphasis UI":"","comment":"p"}},{"a":"Nostur","c":{"Read":"y","Edit":"y","Emphasis UI":"","comment":"p"}},{"a":"Primal","c":{"Read":"y","Edit":"y","Emphasis UI":"","comment":"p"}},{"a":"njump","c":{"Read":"y","Edit":"","Emphasis UI":"y","comment":"p"}}]},{"n":148,"t":"Event Size Limits - Positive Interoperability Tracker","l":["contact-lists"],"h":["Size Limit","comment"],"r":[{"a":"chorus","c":{"Size Limit":"p","comment":"p"}},{"a":"Gossip","c":{"Size Limit":"p","comment":"p"}},{"a":"nostream","c":{"Size Limit":"p","comment":"p"}}]},{"n":155,"t":"NUTZAPS [NIP-61] Positive Interoperability Tracker","l":["zaps  \u26a1","cashu","nip-60","nip-61"],"h":["see","receive","send","comment"],"r":[{"a":"nutsack.me","c":{"see":"y","receive":"y","send":"y","comment":"p"}},{"a":"nutlife.lol","c":{"see":"","receive":"","send":"","comment":"p"}},{"a":"Ditto","c":{"see":"y","receive":"y","send":"y","comment":"p"}},{"a":"chachi","c":{"see":"y","receive":"y","send":"y","comment":"p"}},{"a":"Olas","c":{"see":"y","receive":"?","send":"?","comment":"p"}},{"a":"applesauce","c":{"see":"y","receive":"","send":"","comment":""}},{"a":"Kashir","c":{"see":"y","receive":"y","send":"y","comment":"p"}},{"a":"nut-bridge","c":{"see":"y","receive":"","send":"","comment":"p"}},{"a":"0xchat","c":{"see":"y","receive":"y","send":"y","comment":"p"}},{"a":"Satshoot","c":{"see":"y","receive":"y","send":"y","comment":"p"}},{"a":"nostrly-cashu-gather","c":{"see":"y","receive":"","send":"","comment":"p"}},{"a":"NDK-wallet","c":{"see":"y","receive":"","send":"","comment":"p"}}]},{"n":156,"t":"Zaps [NIP-57] Positive Interoperability Tracker","l":["zaps  \u26a1","nip-57"],"h":["see","send","receive","comment"],"r":[{"a":"Damus","c":{"see":"y","send":"y","receive":"y","comment":""}},{"a":"Amethyst","c":{"see":"y","send":"y","receive":"y","comment":"p"}},{"a":"Coracle","c":{"see":"y","send":"y","receive":"y","comment":""}},{"a":"noStrudel","c":{"see":"y","send":"y","receive":"y","comment":""}},{"a":"Jumble","c":{"see":"y","send":"","receive":"","comment":""}},{"a":"Primal","c":{"see":"y","send":"y","receive":"y","comment":"p"}},{"a":"Nostur","c":{"see":"y","send":"y","receive":"y","comment":""}},{"a":"nostria","c":{"see":"y","send":"y","receive":"","comment":"p"}},{"a":"Notedeck","c":{"see":"y","send":"y","receive":"","comment":"p"}}]},{"n":169,"t":"Direct Messaging (DMs)","l":["DM","nip-04","nip-44","nip-17","0xchat","mls"],"h":["[nip-04](https://github.com/nostr-protocol/nips/blob/master/04.md)","[nip-17](https://github.com/nostr-protocol/nips/blob/master/17.md) one-to-one","nip-17+group","double ratchet","[MLS](https://github.com/nostr-protocol/nips/blob/master/EE.md)","comment"],"r":[{"a":"bitchat","c":{"[nip-04](https://github.com/nostr-protocol/nips/blob/master/04.md)":"","[nip-17](https://github.com/nostr-protocol/nips/blob/master/17.md) one-to-one":"y","nip-17+group":"n","double ratchet":"","[MLS](https://github.com/nostr-protocol/nips/blob/master/EE.md)":"","comment":"p"}},{"a":"0xchat","c":{"[nip-04](https://github.com/nostr-protocol/nips/blob/master/04.md)":"y","[nip-17](https://github.com/nostr-protocol/nips/blob/master/17.md) one-to-one":"y","nip-17+group":"y","double ratchet":"","[MLS](https://github.com/nostr-protocol/nips/blob/master/EE.md)":"","comment":""}},{"a":"0xchat Lite","c":{"[nip-04](https://github.com/nostr-protocol/nips/blob/master/04.md)":"","[nip-17](https://github.com/nostr-protocol/nips/blob/master/17.md) one-to-one":"","nip-17+group":"","double ratchet":"","[MLS](https://github.com/nostr-protocol/nips/blob/master/EE.md)":"y","comment":"p"}},{"a":"Amethyst","c":{"[nip-04](https://github.com/nostr-protocol/nips/blob/master/04.md)":"y","[nip-17](https://github.com/nostr-protocol/nips/blob/master/17.md) one-to-one":"y","nip-17+group":"y","double ratchet":"","[MLS](https://github.com/nostr-protocol/nips/blob/master/EE.md)":"","comment":"p"}},{"a":"chachi","c":{"[nip-04](https://github.com/nostr-protocol/nips/blob/master/04.md)":"","[nip-17](https://github.com/nostr-protocol/nips/blob/master/17.md) one-to-one":"y","nip-17+group":"y","double ratchet":"","[MLS](https://github.com/nostr-protocol/nips/blob/master/EE.md)":"","comment":"p"}},{"a":"n17.chat","c":{"[nip-04](https://github.com/nostr-protocol/nips/blob/master/04.md)":"","[nip-17](https://github.com/nostr-protocol/nips/blob/master/17.md) one-to-one":"y","nip-17+group":"","double ratchet":"","[MLS](https://github.com/nostr-protocol/nips/blob/master/EE.md)":"","comment":""}},{"a":"Damus","c":{"[nip-04](https://github.com/nostr-protocol/nips/blob/master/04.md)":"y","[nip-17](https://github.com/nostr-protocol/nips/blob/master/17.md) one-to-one":"y","nip-17+group":"","double ratchet":"p","[MLS](https://github.com/nostr-protocol/nips/blob/master/EE.md)":"","comment":"p"}},{"a":"Flotilla","c":{"[nip-04](https://github.com/nostr-protocol/nips/blob/master/04.md)":"","[nip-17](https://github.com/nostr-protocol/nips/blob/master/17.md) one-to-one":"y","nip-17+group":"y","double ratchet":"","[MLS](https://github.com/nostr-protocol/nips/blob/master/EE.md)":"","comment":""}},{"a":"Gossip","c":{"[nip-04](https://github.com/nostr-protocol/nips/blob/master/04.md)":"y","[nip-17](https://github.com/nostr-protocol/nips/blob/master/17.md) one-to-one":"y","nip-17+group":"","double ratchet":"","[MLS](https://github.com/nostr-protocol/nips/blob/master/EE.md)":"","comment":"p"}},{"a":"Iris","c":{"[nip-04](https://github.com/nostr-protocol/nips/blob/master/04.md)":"n","[nip-17](https://github.com/nostr-protocol/nips/blob/master/17.md) one-to-one":"","nip-17+group":"","double ratchet":"p","[MLS](https://github.com/nostr-protocol/nips/blob/master/EE.md)":"","comment":"p"}},{"a":"keychat","c":{"[nip-04](https://github.com/nostr-protocol/nips/blob/master/04.md)":"y","[nip-17](https://github.com/nostr-protocol/nips/blob/master/17.md) one-to-one":"","nip-17+group":"","double ratchet":"p","[MLS](https://github.com/nostr-protocol/nips/blob/master/EE.md)":"p","comment":"p"}},{"a":"White Noise","c":{"[nip-04](https://github.com/nostr-protocol/nips/blob/master/04.md)":"","[nip-17](https://github.com/nostr-protocol/nips/blob/master/17.md) one-to-one":"","nip-17+group":"","double ratchet":"","[MLS](https://github.com/nostr-protocol/nips/blob/master/EE.md)":"p","comment":"p"}},{"a":"rust-nostr","c":{"[nip-04](https://github.com/nostr-protocol/nips/blob/master/04.md)":"y","[nip-17](https://github.com/nostr-protocol/nips/blob/master/17.md) one-to-one":"y","nip-17+group":"","double ratchet":"","[MLS](https://github.com/nostr-protocol/nips/blob/master/EE.md)":"y","comment":"p"}},{"a":"Flash","c":{"[nip-04](https://github.com/nostr-protocol/nips/blob/master/04.md)":"","[nip-17](https://github.com/nostr-protocol/nips/blob/master/17.md) one-to-one":"y","nip-17+group":"","double ratchet":"","[MLS](https://github.com/nostr-protocol/nips/blob/master/EE.md)":"","comment":"p"}},{"a":"YakiHonne","c":{"[nip-04](https://github.com/nostr-protocol/nips/blob/master/04.md)":"","[nip-17](https://github.com/nostr-protocol/nips/blob/master/17.md) one-to-one":"y","nip-17+group":"","double ratchet":"","[MLS](https://github.com/nostr-protocol/nips/blob/master/EE.md)":"","comment":"p"}},{"a":"nostrphp","c":{"[nip-04](https://github.com/nostr-protocol/nips/blob/master/04.md)":"","[nip-17](https://github.com/nostr-protocol/nips/blob/master/17.md) one-to-one":"y","nip-17+group":"","double ratchet":"","[MLS](https://github.com/nostr-protocol/nips/blob/master/EE.md)":"","comment":"p"}},{"a":"marketplaces","c":{"[nip-04](https://github.com/nostr-protocol/nips/blob/master/04.md)":"","[nip-17](https://github.com/nostr-protocol/nips/blob/master/17.md) one-to-one":"y","nip-17+group":"","double ratchet":"","[MLS](https://github.com/nostr-protocol/nips/blob/master/EE.md)":"","comment":"p"}},{"a":"Coracle","c":{"[nip-04](https://github.com/nostr-protocol/nips/blob/master/04.md)":"n","[nip-17](https://github.com/nostr-protocol/nips/blob/master/17.md) one-to-one":"y","nip-17+group":"y","double ratchet":"n","[MLS](https://github.com/nostr-protocol/nips/blob/master/EE.md)":"n","comment":"p"}},{"a":"noStrudel","c":{"[nip-04](https://github.com/nostr-protocol/nips/blob/master/04.md)":"y","[nip-17](https://github.com/nostr-protocol/nips/blob/master/17.md) one-to-one":"y","nip-17+group":"","double ratchet":"","[MLS](https://github.com/nostr-protocol/nips/blob/master/EE.md)":"","comment":"p"}},{"a":"coop","c":{"[nip-04](https://github.com/nostr-protocol/nips/blob/master/04.md)":"","[nip-17](https://github.com/nostr-protocol/nips/blob/master/17.md) one-to-one":"y","nip-17+group":"","double ratchet":"","[MLS](https://github.com/nostr-protocol/nips/blob/master/EE.md)":"","comment":""}},{"a":"Flightless","c":{"[nip-04](https://github.com/nostr-protocol/nips/blob/master/04.md)":"","[nip-17](https://github.com/nostr-protocol/nips/blob/master/17.md) one-to-one":"y","nip-17+group":"","double ratchet":"","[MLS](https://github.com/nostr-protocol/nips/blob/master/EE.md)":"","comment":"p"}},{"a":"Notedeck","c":{"[nip-04](https://github.com/nostr-protocol/nips/blob/master/04.md)":"","[nip-17](https://github.com/nostr-protocol/nips/blob/master/17.md) one-to-one":"y","nip-17+group":"","double ratchet":"","[MLS](https://github.com/nostr-protocol/nips/blob/master/EE.md)":"","comment":"p"}},{"a":"Nostur","c":{"[nip-04](https://github.com/nostr-protocol/nips/blob/master/04.md)":"","[nip-17](https://github.com/nostr-protocol/nips/blob/master/17.md) one-to-one":"y","nip-17+group":"","double ratchet":"","[MLS](https://github.com/nostr-protocol/nips/blob/master/EE.md)":"","comment":"p"}},{"a":"Vector","c":{"[nip-04](https://github.com/nostr-protocol/nips/blob/master/04.md)":"n","[nip-17](https://github.com/nostr-protocol/nips/blob/master/17.md) one-to-one":"y","nip-17+group":"n","double ratchet":"n","[MLS](https://github.com/nostr-protocol/nips/blob/master/EE.md)":"n","comment":"p"}},{"a":"nospeak","c":{"[nip-04](https://github.com/nostr-protocol/nips/blob/master/04.md)":"n","[nip-17](https://github.com/nostr-protocol/nips/blob/master/17.md) one-to-one":"y","nip-17+group":"y","double ratchet":"n","[MLS](https://github.com/nostr-protocol/nips/blob/master/EE.md)":"n","comment":"p"}},{"a":"divine","c":{"[nip-04](https://github.com/nostr-protocol/nips/blob/master/04.md)":"n","[nip-17](https://github.com/nostr-protocol/nips/blob/master/17.md) one-to-one":"y","nip-17+group":"","double ratchet":"","[MLS](https://github.com/nostr-protocol/nips/blob/master/EE.md)":"","comment":"p"}},{"a":"nak","c":{"[nip-04](https://github.com/nostr-protocol/nips/blob/master/04.md)":"","[nip-17](https://github.com/nostr-protocol/nips/blob/master/17.md) one-to-one":"y","nip-17+group":"","double ratchet":"","[MLS](https://github.com/nostr-protocol/nips/blob/master/EE.md)":"","comment":"p"}},{"a":"Primal","c":{"[nip-04](https://github.com/nostr-protocol/nips/blob/master/04.md)":"y","[nip-17](https://github.com/nostr-protocol/nips/blob/master/17.md) one-to-one":"","nip-17+group":"","double ratchet":"","[MLS](https://github.com/nostr-protocol/nips/blob/master/EE.md)":"","comment":"p"}}]},{"n":178,"t":"Nostr events bridged from other protocols such as ActivityPub / Proxy Tags [NIP-48] Positive Interoperability Tracker","l":["best-practice","rss","nip-48","activitypub"],"h":["Display","comment"],"r":[{"a":"Damus","c":{"Display":"y","comment":""}},{"a":"Jumble","c":{"Display":"p","comment":"p"}},{"a":"Ditto","c":{"Display":"y","comment":"p"}},{"a":"Gossip","c":{"Display":"y","comment":""}}]},{"n":180,"t":"Relay list metadata [NIP-65] Positive Interoperability Tracker","l":["relay","kind-10002","nip-65"],"h":["Read","Write","comment"],"r":[{"a":"Damus","c":{"Read":"y","Write":"y","comment":"p"}},{"a":"Gossip","c":{"Read":"y","Write":"y","comment":""}},{"a":"Amethyst","c":{"Read":"y","Write":"y","comment":"p"}},{"a":"Coracle","c":{"Read":"y","Write":"y","comment":""}},{"a":"noStrudel","c":{"Read":"y","Write":"y","comment":"p"}},{"a":"Snort","c":{"Read":"y","Write":"y","comment":""}},{"a":"ndk","c":{"Read":"y","Write":"y","comment":""}},{"a":"coop","c":{"Read":"y","Write":"y","comment":""}},{"a":"nostria","c":{"Read":"y","Write":"y","comment":"p"}},{"a":"Primal iOS","c":{"Read":"y","Write":"y","comment":"p"}},{"a":"njump","c":{"Read":"y","Write":"","comment":"p"}}]},{"n":182,"t":"HMW achieve delivered notifications, read receipts?","l":["DM","notification","request-for-comment"],"h":[],"r":[]},{"n":188,"t":"Login with nostr [NIP-97] Positive Interoperability Tracker","l":["nostur","request-for-comment","auth","nip-97","nip-7"],"h":["Nip-97","comment"],"r":[{"a":"Nostur","c":{"Nip-97":"y","comment":""}}]},{"n":189,"t":"chrome nostr extension login (window.nostr) [NIP-07] Positive Interoperability Tracker","l":["alby","auth","nip-07","nos2x","window.nostr","nip-7"],"h":["Nip-07","comment"],"r":[{"a":"alby signer","c":{"Nip-07":"y","comment":"p"}},{"a":"nos2x","c":{"Nip-07":"y","comment":"p"}},{"a":"nostash","c":{"Nip-07":"y","comment":"p"}},{"a":"blockcore wallet","c":{"Nip-07":"","comment":"p"}},{"a":"gooti","c":{"Nip-07":"","comment":"p"}},{"a":"nostrame","c":{"Nip-07":"y","comment":"p"}},{"a":"Primal Web","c":{"Nip-07":"y","comment":"p"}}]},{"n":191,"t":"Blossom Mirroring [BUD-04] Positive Interoperability Tracker","l":["primal","khatru","blossom","bud-04","haven","nip-b7"],"h":["BUD-04","comment"],"r":[{"a":"HAVEN","c":{"BUD-04":"p","comment":""}},{"a":"khatru","c":{"BUD-04":"y","comment":"p"}},{"a":"Primal","c":{"BUD-04":"y","comment":"p"}},{"a":"route96","c":{"BUD-04":"y","comment":"p"}},{"a":"nak","c":{"BUD-04":"y","comment":"p"}}]},{"n":192,"t":"Blossom Server [BUD-01] Positive Interoperability Tracker","l":["blossom","bud-01","nip-b7"],"h":["BUD-01","comment"],"r":[{"a":"24242.io","c":{"BUD-01":"y","comment":""}},{"a":"cdn.sovbit.host","c":{"BUD-01":"y","comment":""}},{"a":"loratu.bitcointxoko.com","c":{"BUD-01":"y","comment":""}},{"a":"blossom.azzamo.net","c":{"BUD-01":"y","comment":""}},{"a":"otherstuff.shaving.kiwi","c":{"BUD-01":"y","comment":""}},{"a":"cdn.hzrd149.com","c":{"BUD-01":"y","comment":""}},{"a":"blossom.nostr.hu","c":{"BUD-01":"y","comment":""}},{"a":"blossom.nogood.studio","c":{"BUD-01":"y","comment":""}},{"a":"blossom.primal.net","c":{"BUD-01":"y","comment":""}},{"a":"files.v0l.io","c":{"BUD-01":"y","comment":"p"}},{"a":"blossom.f7z.io","c":{"BUD-01":"y","comment":""}},{"a":"nosto.re","c":{"BUD-01":"y","comment":""}},{"a":"nostr.download","c":{"BUD-01":"y","comment":""}},{"a":"blossom.poster.place","c":{"BUD-01":"y","comment":""}},{"a":"nostrcheck.me","c":{"BUD-01":"y","comment":""}}]},{"n":211,"t":"Expiration Timestamp [NIP-40] Positive Interoperability Tracker","l":["nip-40","expiration"],"h":["NIP-40 Publish","NIP-40 Client Hide","Caching","...","comment"],"r":[{"a":"nostream","c":{"NIP-40 Publish":"y","NIP-40 Client Hide":"?","Caching":"?","...":"","comment":"p"}},{"a":"Coracle","c":{"NIP-40 Publish":"y","NIP-40 Client Hide":"n","Caching":"y","...":"","comment":""}},{"a":"nostria","c":{"NIP-40 Publish":"y","NIP-40 Client Hide":"y","Caching":"n","...":"","comment":""}},{"a":"MostroP2P","c":{"NIP-40 Publish":"y","NIP-40 Client Hide":"y","Caching":"n","...":"","comment":""}},{"a":"Iris","c":{"NIP-40 Publish":"p","NIP-40 Client Hide":"y","Caching":"n","...":"?","comment":""}},{"a":"Damus","c":{"NIP-40 Publish":"p","NIP-40 Client Hide":"p","Caching":"?","...":"","comment":""}},{"a":"Amethyst","c":{"NIP-40 Publish":"p","NIP-40 Client Hide":"?","Caching":"n","...":"","comment":""}},{"a":"noStrudel","c":{"NIP-40 Publish":"p","NIP-40 Client Hide":"p","Caching":"?","...":"","comment":""}},{"a":"Primal","c":{"NIP-40 Publish":"p","NIP-40 Client Hide":"p","Caching":"y","...":"","comment":""}}]},{"n":216,"t":"Follow Packs Positive Interoperability Tracker","l":["nip-51","kind-39089"],"h":["See Follow Packs","Share Follow Packs","Create Follow Packs","comment"],"r":[{"a":"following.space","c":{"See Follow Packs":"y","Share Follow Packs":"y","Create Follow Packs":"y","comment":"p"}},{"a":"Nostur","c":{"See Follow Packs":"y","Share Follow Packs":"?","Create Follow Packs":"?","comment":"p"}},{"a":"Damus","c":{"See Follow Packs":"y","Share Follow Packs":"?","Create Follow Packs":"?","comment":"p"}},{"a":"noStrudel","c":{"See Follow Packs":"n","Share Follow Packs":"","Create Follow Packs":"","comment":"p"}},{"a":"Primal","c":{"See Follow Packs":"y","Share Follow Packs":"","Create Follow Packs":"","comment":"p"}},{"a":"Amethyst","c":{"See Follow Packs":"y","Share Follow Packs":"y","Create Follow Packs":"y","comment":"p"}},{"a":"nostrmo","c":{"See Follow Packs":"y","Share Follow Packs":"","Create Follow Packs":"","comment":""}},{"a":"Coracle","c":{"See Follow Packs":"y","Share Follow Packs":"?","Create Follow Packs":"?","comment":"p"}},{"a":"njump","c":{"See Follow Packs":"y","Share Follow Packs":"y","Create Follow Packs":"n","comment":"p"}}]},{"n":220,"t":"Polls [NIP-88] Positive Interoperability Tracker","l":["chachi","jumble","nip-88","pollerama","voyage","lumilumi"],"h":["see","create","comment"],"r":[{"a":"pollerama","c":{"see":"y","create":"y","comment":""}},{"a":"applesauce","c":{"see":"y","create":"","comment":""}},{"a":"Amethyst","c":{"see":"n","create":"n","comment":"p"}},{"a":"Jumble","c":{"see":"y","create":"y","comment":""}},{"a":"Snort","c":{"see":"n","create":"n","comment":"p"}},{"a":"chachi","c":{"see":"p","create":"p","comment":""}},{"a":"Voyage","c":{"see":"y","create":"y","comment":""}},{"a":"Lumilumi","c":{"see":"y","create":"y","comment":""}},{"a":"Damus","c":{"see":"n","create":"n","comment":""}},{"a":"chachi","c":{"see":"y","create":"y","comment":""}},{"a":"Primal Android","c":{"see":"y","create":"y","comment":"p"}},{"a":"Zap.cooking","c":{"see":"y","create":"y","comment":""}}]},{"n":222,"t":"Audio Short Recording Yak Tracker [NIP-A0] Positive Interoperability Tracker","l":["nip-a0","YAK"],"h":["Listen","Publish","comment"],"r":[{"a":"yakbak","c":{"Listen":"y","Publish":"y","comment":""}},{"a":"Nostur","c":{"Listen":"y","Publish":"n","comment":""}},{"a":"Jumble","c":{"Listen":"y","Publish":"n","comment":""}},{"a":"chachi","c":{"Listen":"y","Publish":"?","comment":"p"}},{"a":"Amethyst","c":{"Listen":"","Publish":"","comment":"p"}},{"a":"damus android","c":{"Listen":"p","Publish":"n","comment":""}},{"a":"damus iOS","c":{"Listen":"n","Publish":"n","comment":"p"}}]},{"n":231,"t":"drafts NIP-37 tracker","l":["nip-44","nip-23","mkstack","nip-37","drafts","nip-30"],"h":["Value"],"r":[{"a":"Kind","c":{"Value":"p"}},{"a":"Status","c":{"Value":"p"}},{"a":"Encryption","c":{"Value":"p"}},{"a":"Privacy","c":{"Value":"p"}}]},{"n":232,"t":"NIP-87 ecash mint discoverability tracker","l":["cashu","mkstack","nip-87","kind-38172","kind-38173"],"h":["Type","Platform","NIP-87 Implementation","Status","Repository","Notes"],"r":[{"a":"Cashu.me","c":{"Type":"p","Platform":"p","NIP-87 Implementation":"p","Status":"p","Repository":"p","Notes":"p"}},{"a":"eNuts","c":{"Type":"p","Platform":"p","NIP-87 Implementation":"p","Status":"p","Repository":"p","Notes":"p"}},{"a":"Nutstash","c":{"Type":"p","Platform":"p","NIP-87 Implementation":"p","Status":"p","Repository":"p","Notes":"p"}},{"a":"Fedimint Web Client","c":{"Type":"p","Platform":"p","NIP-87 Implementation":"p","Status":"p","Repository":"p","Notes":"p"}},{"a":"Boardwalk Cash","c":{"Type":"p","Platform":"p","NIP-87 Implementation":"p","Status":"p","Repository":"p","Notes":"p"}},{"a":"Minibits","c":{"Type":"p","Platform":"p","NIP-87 Implementation":"p","Status":"p","Repository":"p","Notes":"p"}},{"a":"Cashcrab","c":{"Type":"p","Platform":"p","NIP-87 Implementation":"p","Status":"p","Repository":"p","Notes":"p"}},{"a":"Kashir","c":{"Type":"p","Platform":"p","NIP-87 Implementation":"p","Status":"p","Repository":"p","Notes":"p"}},{"a":"Moksha","c":{"Type":"p","Platform":"p","NIP-87 Implementation":"p","Status":"p","Repository":"p","Notes":"p"}},{"a":"cashumint.space","c":{"Type":"p","Platform":"p","NIP-87 Implementation":"p","Status":"p","Repository":"p","Notes":"p"}},{"a":"Bitcoinmints.com","c":{"Type":"p","Platform":"p","NIP-87 Implementation":"p","Status":"p","Repository":"p","Notes":"p"}},{"a":"[DEPRECATED] Mutiny Wallet","c":{"Type":"p","Platform":"p","NIP-87 Implementation":"p","Status":"p","Repository":"p","Notes":"p"}},{"a":"[CLOSED SOURCE]Fedi","c":{"Type":"p","Platform":"p","NIP-87 Implementation":"p","Status":"p","Repository":"p","Notes":"p"}}]},{"n":233,"t":"NIP-72 moderated communities tracker","l":["mkstack","nip-72","moderated-communities"],"h":["Platform","Implementation Status","Features Supported","Notes","Repository/Website"],"r":[{"a":"Amethyst","c":{"Platform":"p","Implementation Status":"y","Features Supported":"p","Notes":"p","Repository/Website":"p"}},{"a":"Coracle","c":{"Platform":"p","Implementation Status":"p","Features Supported":"p","Notes":"p","Repository/Website":"p"}},{"a":"noStrudel","c":{"Platform":"p","Implementation Status":"p","Features Supported":"p","Notes":"p","Repository/Website":"p"}}]},{"n":235,"t":"nip-38 user status","l":["mkstack","nip-38","user-status","kind-30315"],"h":["Platform","Type","Status Support","Music Status","Custom Status","Notes"],"r":[{"a":"Amethyst","c":{"Platform":"p","Type":"p","Status Support":"y","Music Status":"y","Custom Status":"y","Notes":"p"}},{"a":"Damus","c":{"Platform":"p","Type":"p","Status Support":"y","Music Status":"y","Custom Status":"y","Notes":"p"}},{"a":"noStrudel","c":{"Platform":"p","Type":"p","Status Support":"y","Music Status":"y","Custom Status":"y","Notes":"p"}},{"a":"Coracle","c":{"Platform":"p","Type":"p","Status Support":"y","Music Status":"n","Custom Status":"y","Notes":"p"}},{"a":"Snort","c":{"Platform":"p","Type":"p","Status Support":"y","Music Status":"y","Custom Status":"y","Notes":"p"}},{"a":"Iris","c":{"Platform":"p","Type":"p","Status Support":"y","Music Status":"n","Custom Status":"y","Notes":"p"}},{"a":"Primal","c":{"Platform":"p","Type":"p","Status Support":"y","Music Status":"y","Custom Status":"y","Notes":"p"}},{"a":"Satellite","c":{"Platform":"p","Type":"p","Status Support":"y","Music Status":"n","Custom Status":"y","Notes":"p"}},{"a":"nostter","c":{"Platform":"p","Type":"p","Status Support":"y","Music Status":"n","Custom Status":"y","Notes":"p"}},{"a":"Habla","c":{"Platform":"p","Type":"p","Status Support":"n","Music Status":"n","Custom Status":"n","Notes":"p"}},{"a":"YakiHonne","c":{"Platform":"p","Type":"p","Status Support":"n","Music Status":"n","Custom Status":"n","Notes":"p"}}]},{"n":236,"t":"nip-54 wiki","l":["wikifreedia","mkstack","wiki","nip-54","kind-30818","kind-818"],"h":["Type","Status","Repository","Live URL","NIP-54 Implementation"],"r":[{"a":"Wikifreedia","c":{"Type":"p","Status":"p","Repository":"p","Live URL":"p","NIP-54 Implementation":"p"}},{"a":"nwiki","c":{"Type":"p","Status":"p","Repository":"p","Live URL":"p","NIP-54 Implementation":"p"}},{"a":"WikiNostr","c":{"Type":"p","Status":"p","Repository":"p","Live URL":"p","NIP-54 Implementation":"p"}},{"a":"2171","c":{"Type":"p","Status":"p","Repository":"p","Live URL":"p","NIP-54 Implementation":"p"}},{"a":"indextr","c":{"Type":"p","Status":"p","Repository":"p","Live URL":"p","NIP-54 Implementation":"p"}},{"a":"Sybil","c":{"Type":"p","Status":"p","Repository":"p","Live URL":"p","NIP-54 Implementation":"p"}},{"a":"noStrudel","c":{"Type":"p","Status":"p","Repository":"p","Live URL":"p","NIP-54 Implementation":"p"}},{"a":"Amethyst","c":{"Type":"p","Status":"p","Repository":"","Live URL":"","NIP-54 Implementation":""}},{"a":"njump","c":{"Type":"p","Status":"p","Repository":"","Live URL":"","NIP-54 Implementation":""}}]},{"n":237,"t":"NIP-27 Text Note References","l":["mkstack","nip-27"],"h":["Type","NIP-27","Implementation Level","Repository","Notes"],"r":[{"a":"Damus","c":{"Type":"p","NIP-27":"y","Implementation Level":"p","Repository":"p","Notes":"p"}},{"a":"Amethyst","c":{"Type":"p","NIP-27":"y","Implementation Level":"p","Repository":"p","Notes":"p"}},{"a":"Iris","c":{"Type":"p","NIP-27":"y","Implementation Level":"p","Repository":"p","Notes":"p"}},{"a":"Snort","c":{"Type":"p","NIP-27":"y","Implementation Level":"p","Repository":"p","Notes":"p"}},{"a":"noStrudel","c":{"Type":"p","NIP-27":"y","Implementation Level":"p","Repository":"p","Notes":"p"}},{"a":"Coracle","c":{"Type":"p","NIP-27":"y","Implementation Level":"p","Repository":"p","Notes":"p"}},{"a":"Primal","c":{"Type":"p","NIP-27":"y","Implementation Level":"p","Repository":"p","Notes":"p"}},{"a":"YakiHonne","c":{"Type":"p","NIP-27":"y","Implementation Level":"p","Repository":"","Notes":"p"}},{"a":"Satellite","c":{"Type":"p","NIP-27":"p","Implementation Level":"p","Repository":"p","Notes":"p"}},{"a":"nostter","c":{"Type":"p","NIP-27":"p","Implementation Level":"p","Repository":"p","Notes":"p"}},{"a":"Astral","c":{"Type":"p","NIP-27":"p","Implementation Level":"p","Repository":"p","Notes":"p"}},{"a":"Gossip","c":{"Type":"p","NIP-27":"y","Implementation Level":"p","Repository":"p","Notes":"p"}},{"a":"Lume","c":{"Type":"p","NIP-27":"y","Implementation Level":"p","Repository":"p","Notes":"p"}},{"a":"Nostr Console","c":{"Type":"p","NIP-27":"p","Implementation Level":"p","Repository":"p","Notes":"p"}},{"a":"Nostroid","c":{"Type":"p","NIP-27":"p","Implementation Level":"p","Repository":"p","Notes":"p"}},{"a":"More Speech","c":{"Type":"p","NIP-27":"p","Implementation Level":"p","Repository":"p","Notes":"p"}},{"a":"nostria","c":{"Type":"p","NIP-27":"y","Implementation Level":"y","Repository":"p","Notes":""}},{"a":"Notedeck","c":{"Type":"","NIP-27":"y","Implementation Level":"y","Repository":"","Notes":"p"}},{"a":"Jumble","c":{"Type":"","NIP-27":"y","Implementation Level":"y","Repository":"","Notes":"p"}},{"a":"njump","c":{"Type":"","NIP-27":"y","Implementation Level":"p","Repository":"","Notes":"p"}}]},{"n":238,"t":"NIP-86 Relay Management API","l":["relay","khatru","mkstack","nip-86","API","landlubber"],"h":["Repository","Functionality Coverage"],"r":[{"a":"Landlubber","c":{"Repository":"p","Functionality Coverage":"p"}},{"a":"Relay Tools","c":{"Repository":"p","Functionality Coverage":"p"}},{"a":"khatru","c":{"Repository":"p","Functionality Coverage":"p"}},{"a":"relay.tools crusher86","c":{"Repository":"p","Functionality Coverage":"p"}},{"a":"Conductor","c":{"Repository":"p","Functionality Coverage":"p"}},{"a":"relay-controlpanel","c":{"Repository":"p","Functionality Coverage":"p"}},{"a":"nak","c":{"Repository":"","Functionality Coverage":"y"}}]},{"n":239,"t":"ephemeral events","l":["mkstack","ephemeral","possible-hallucations-warning"],"h":["Event Kind","Purpose","Retention","Use Case"],"r":[{"a":"[Bitchat](https://github.com/permissionlesstech/bitchat)","c":{"Event Kind":"p","Purpose":"p","Retention":"p","Use Case":"p"}},{"a":"Strfry","c":{"Event Kind":"p","Purpose":"p","Retention":"","Use Case":"p"}},{"a":"Coolr.chat","c":{"Event Kind":"p","Purpose":"p","Retention":"","Use Case":"p"}},{"a":"Amethyst","c":{"Event Kind":"p","Purpose":"p","Retention":"","Use Case":"p"}},{"a":"nym.bar","c":{"Event Kind":"p","Purpose":"p","Retention":"","Use Case":"p"}},{"a":"0xchat","c":{"Event Kind":"p","Purpose":"p","Retention":"","Use Case":"p"}}]},{"n":242,"t":"nip-71 videos","l":["nip-92","mkstack","possible-hallucations-warning","nip-71","kind-21","kind-22"],"h":["Type","Platform","Kind 21 Support","Kind 22 Support","Additional Features","Repository"],"r":[{"a":"Amethyst","c":{"Type":"p","Platform":"p","Kind 21 Support":"y","Kind 22 Support":"y","Additional Features":"p","Repository":"p"}},{"a":"Zap.Stream","c":{"Type":"p","Platform":"p","Kind 21 Support":"y","Kind 22 Support":"y","Additional Features":"p","Repository":"p"}},{"a":"noStrudel","c":{"Type":"p","Platform":"p","Kind 21 Support":"y","Kind 22 Support":"y","Additional Features":"p","Repository":"p"}},{"a":"NIP71 Video Uploader","c":{"Type":"p","Platform":"p","Kind 21 Support":"y","Kind 22 Support":"y","Additional Features":"p","Repository":"p"}},{"a":"Jumble","c":{"Type":"p","Platform":"p","Kind 21 Support":"y","Kind 22 Support":"y","Additional Features":"p","Repository":"p"}},{"a":"beta.lumina.rocks","c":{"Type":"p","Platform":"p","Kind 21 Support":"y","Kind 22 Support":"y","Additional Features":"p","Repository":"p"}},{"a":"Nostur","c":{"Type":"","Platform":"","Kind 21 Support":"","Kind 22 Support":"y","Additional Features":"","Repository":""}},{"a":"njump","c":{"Type":"","Platform":"","Kind 21 Support":"y","Kind 22 Support":"y","Additional Features":"","Repository":""}}]},{"n":247,"t":"Sensitive content [NIP-36] Positive Interoperability Tracker","l":["coracle","amethyst","snort","nip-36","phoenix","nip-32"],"h":["Platforms","NIP-36 support?","Create sensitive labels?","Read sensitive labels?","comments"],"r":[{"a":"Amethyst","c":{"Platforms":"p","NIP-36 support?":"y","Create sensitive labels?":"y","Read sensitive labels?":"y","comments":"p"}},{"a":"Snort","c":{"Platforms":"p","NIP-36 support?":"y","Create sensitive labels?":"y","Read sensitive labels?":"y","comments":"p"}},{"a":"Coracle","c":{"Platforms":"p","NIP-36 support?":"y","Create sensitive labels?":"y","Read sensitive labels?":"y","comments":"p"}},{"a":"applesauce","c":{"Platforms":"p","NIP-36 support?":"y","Create sensitive labels?":"y","Read sensitive labels?":"y","comments":"p"}},{"a":"noStrudel","c":{"Platforms":"p","NIP-36 support?":"y","Create sensitive labels?":"p","Read sensitive labels?":"p","comments":"p"}}]},{"n":248,"t":"NIP-56  reporting","l":["nos-social","ios","nip-56","kind-1984"],"h":["Read 1984","Write 1984","Repo","Comment"],"r":[{"a":"Nos.social (iOS)","c":{"Read 1984":"y","Write 1984":"y","Repo":"p","Comment":"p"}},{"a":"Coracle (Web)","c":{"Read 1984":"p","Write 1984":"y","Repo":"p","Comment":"p"}},{"a":"Damus (iOS/macOS)","c":{"Read 1984":"n","Write 1984":"y","Repo":"p","Comment":"p"}},{"a":"Nostur (iOS/macOS)","c":{"Read 1984":"n","Write 1984":"y","Repo":"p","Comment":"p"}},{"a":"Primal iOS","c":{"Read 1984":"n","Write 1984":"y","Repo":"p","Comment":"p"}},{"a":"Amethyst (Android)","c":{"Read 1984":"y","Write 1984":"y","Repo":"p","Comment":"p"}},{"a":"Iris (Web/desktop/mobile)","c":{"Read 1984":"n","Write 1984":"n","Repo":"p","Comment":"p"}},{"a":"Nostrmo (Flutter, all platforms)","c":{"Read 1984":"n","Write 1984":"n","Repo":"p","Comment":"p"}},{"a":"Snort (web/desktop)","c":{"Read 1984":"?","Write 1984":"n","Repo":"p","Comment":""}},{"a":"Damus Android/Notedeck (android/desktop)","c":{"Read 1984":"n","Write 1984":"n","Repo":"p","Comment":""}},{"a":"Jumble","c":{"Read 1984":"y","Write 1984":"y","Repo":"","Comment":"p"}}]},{"n":251,"t":"arbitrary custom app data [NIP-78] Positive Interoperability Tracker","l":["nip-78","kind-30078"],"h":["Nip-78","comment"],"r":[{"a":"Amethyst","c":{"Nip-78":"y","comment":"p"}},{"a":"sigit.io","c":{"Nip-78":"y","comment":"p"}},{"a":"nostr-key-value","c":{"Nip-78":"y","comment":"p"}},{"a":"openvibe","c":{"Nip-78":"y","comment":"p"}},{"a":"nostter","c":{"Nip-78":"y","comment":"p"}},{"a":"nsec.app","c":{"Nip-78":"y","comment":"p"}},{"a":"nchan","c":{"Nip-78":"y","comment":"p"}},{"a":"noStrudel","c":{"Nip-78":"y","comment":"p"}},{"a":"routstr","c":{"Nip-78":"y","comment":"p"}},{"a":"Primal","c":{"Nip-78":"y","comment":"p"}}]},{"n":253,"t":"MARMOT TRACKER \ud83e\uddab","l":["DM","mls","white-noise","marmot","vector","pika"],"h":["MIP-00","comment"],"r":[{"a":"White Noise","c":{"MIP-00":"y","comment":""}},{"a":"Marmot Dev Kit / MDK","c":{"MIP-00":"y","comment":""}},{"a":"marmot-ts","c":{"MIP-00":"y","comment":"p"}},{"a":"Pika","c":{"MIP-00":"y","comment":"p"}},{"a":"Vector","c":{"MIP-00":"y","comment":"p"}}]},{"n":254,"t":"NIP-7D tracker (kind-11)","l":["nip-22","kind-1111","kind-11","nip-7d"],"h":["Read kind-11?","Write kind-11?","GitHub repo","Code proof (deeplink)","Notes"],"r":[{"a":"njump (Nostr \u2192 web gateway)","c":{"Read kind-11?":"y","Write kind-11?":"n","GitHub repo":"p","Code proof (deeplink)":"p","Notes":"p"}},{"a":"+chorus (communities/groups)","c":{"Read kind-11?":"p","Write kind-11?":"n","GitHub repo":"p","Code proof (deeplink)":"p","Notes":"p"}},{"a":"ndk","c":{"Read kind-11?":"y","Write kind-11?":"","GitHub repo":"p","Code proof (deeplink)":"","Notes":"p"}},{"a":"rust-nostr","c":{"Read kind-11?":"y","Write kind-11?":"","GitHub repo":"p","Code proof (deeplink)":"","Notes":"p"}},{"a":"Flotilla","c":{"Read kind-11?":"y","Write kind-11?":"y","GitHub repo":"p","Code proof (deeplink)":"","Notes":""}},{"a":"nak","c":{"Read kind-11?":"y","Write kind-11?":"y","GitHub repo":"","Code proof (deeplink)":"","Notes":"p"}}]},{"n":255,"t":"On-device keys [NIP-4E] Decoupling encryption from identity Positive Interoperability Tracker","l":["nip-4e","keys"],"h":["Nip-4e","comment"],"r":[{"a":"coop","c":{"Nip-4e":"p","comment":"p"}}]},{"n":256,"t":"nip-17 encrypted reactions","l":["amethyst","nip-17","flotilla","kind-7","nospeak"],"h":["see","send","comment"],"r":[{"a":"Amethyst","c":{"see":"y","send":"y","comment":""}},{"a":"Flotilla","c":{"see":"y","send":"y","comment":""}},{"a":"0xchat","c":{"see":"y","send":"y","comment":""}},{"a":"nostria","c":{"see":"y","send":"y","comment":""}},{"a":"nospeak","c":{"see":"y","send":"y","comment":""}},{"a":"Nostur","c":{"see":"y","send":"y","comment":"p"}}]},{"n":257,"t":"Reactions NIP-25 kind-7","l":["nip-25","kind-7"],"h":["see","create","code","comment"],"r":[{"a":"Damus (iOS/macOS)","c":{"see":"y","create":"y","code":"p","comment":"p"}},{"a":"Amethyst (Android)","c":{"see":"y","create":"y","code":"p","comment":"p"}},{"a":"Snort (Web)","c":{"see":"y","create":"y","code":"p","comment":"p"}},{"a":"Coracle (Web)","c":{"see":"y","create":"y","code":"p","comment":"p"}},{"a":"Iris (Web/desktop/mobile)","c":{"see":"y","create":"y","code":"p","comment":"p"}},{"a":"Gossip (Desktop)","c":{"see":"y","create":"y","code":"p","comment":"p"}},{"a":"noStrudel (Web)","c":{"see":"y","create":"y","code":"p","comment":"p"}},{"a":"Primal (Web)","c":{"see":"y","create":"y","code":"p","comment":"p"}},{"a":"Primal (Android)","c":{"see":"y","create":"y","code":"p","comment":"p"}},{"a":"Primal (iOS)","c":{"see":"y","create":"y","code":"p","comment":"p"}},{"a":"Nostur (iOS/macOS)","c":{"see":"y","create":"y","code":"p","comment":"p"}},{"a":"Lume (Desktop)","c":{"see":"y","create":"y","code":"p","comment":"p"}},{"a":"Nostrmo (Flutter, all platforms)","c":{"see":"y","create":"y","code":"p","comment":"p"}},{"a":"Notedeck","c":{"see":"y","create":"y","code":"","comment":"p"}},{"a":"Jumble","c":{"see":"y","create":"y","code":"","comment":"p"}},{"a":"njump","c":{"see":"y","create":"n","code":"","comment":"p"}}]},{"n":260,"t":"non-DM NIP-17 tracker","l":["nip-17"],"h":["NIP-17 use case","comment"],"r":[{"a":"Amethyst","c":{"NIP-17 use case":"p","comment":"p"}},{"a":"bugstr","c":{"NIP-17 use case":"p","comment":"p"}},{"a":"safebox","c":{"NIP-17 use case":"p","comment":"p"}},{"a":"divine","c":{"NIP-17 use case":"p","comment":"p"}},{"a":"pushstr","c":{"NIP-17 use case":"p","comment":""}},{"a":"Primal iOS","c":{"NIP-17 use case":"p","comment":"p"}}]},{"n":270,"t":"Relay Hints","l":["nip-10","nip-65","nip-19"],"h":["NIP-10 Tags","NIP-19 Bech32","Source of Hints"],"r":[{"a":"Amethyst","c":{"NIP-10 Tags":"y","NIP-19 Bech32":"y","Source of Hints":"p"}},{"a":"applesauce","c":{"NIP-10 Tags":"y","NIP-19 Bech32":"y","Source of Hints":"p"}},{"a":"Coracle","c":{"NIP-10 Tags":"y","NIP-19 Bech32":"y","Source of Hints":"p"}},{"a":"Damus","c":{"NIP-10 Tags":"y","NIP-19 Bech32":"y","Source of Hints":"p"}},{"a":"Jumble","c":{"NIP-10 Tags":"y","NIP-19 Bech32":"y","Source of Hints":"p"}},{"a":"nak","c":{"NIP-10 Tags":"p","NIP-19 Bech32":"y","Source of Hints":"p"}},{"a":"ndk","c":{"NIP-10 Tags":"y","NIP-19 Bech32":"y","Source of Hints":"p"}},{"a":"Notedeck","c":{"NIP-10 Tags":"p","NIP-19 Bech32":"p","Source of Hints":"p"}},{"a":"nostria","c":{"NIP-10 Tags":"p","NIP-19 Bech32":"y","Source of Hints":"p"}},{"a":"noStrudel","c":{"NIP-10 Tags":"y","NIP-19 Bech32":"y","Source of Hints":"p"}},{"a":"Nostur","c":{"NIP-10 Tags":"y","NIP-19 Bech32":"y","Source of Hints":"p"}},{"a":"primal-android","c":{"NIP-10 Tags":"y","NIP-19 Bech32":"y","Source of Hints":"p"}},{"a":"primal-ios","c":{"NIP-10 Tags":"y","NIP-19 Bech32":"y","Source of Hints":"p"}},{"a":"primal-web","c":{"NIP-10 Tags":"y","NIP-19 Bech32":"y","Source of Hints":"p"}}]},{"n":277,"t":"Software Release Discovery via Nostr (NIP-94 kind 1063)","l":["kind-1063","nip-94"],"h":["Feature","Evidence"],"r":[{"a":"Notedeck","c":{"Feature":"p","Evidence":"p"}},{"a":"Zapstore","c":{"Feature":"p","Evidence":"p"}},{"a":"njump","c":{"Feature":"y","Evidence":""}}]},{"n":278,"t":"AI/MCP on Nostr tracker","l":["kind-31990"],"h":["Feature","Evidence"],"r":[{"a":"ContextVM (CVM)","c":{"Feature":"p","Evidence":"p"}},{"a":"ShopStr","c":{"Feature":"p","Evidence":"p"}},{"a":"Burrow (Tenex)","c":{"Feature":"p","Evidence":"p"}},{"a":"Nostr MCP Server","c":{"Feature":"p","Evidence":"p"}},{"a":"TENEX","c":{"Feature":"p","Evidence":"p"}}]}];
+const ISSUES = [{"n":276,"t":"Nostrability 2026 call for feedback","cat":"General","labels":["help wanted"],"nips":[],"kinds":[],"apps":[],"created":"2026-02-12T15:29:13Z"},{"n":275,"t":"nostr:ln invoice incorrect use","cat":"General","labels":[],"nips":[],"kinds":[],"apps":[],"created":"2026-02-11T15:09:10Z"},{"n":274,"t":"primal zap rate limiting","cat":"General","labels":["damus","primal","zaps  \u26a1"],"nips":[],"kinds":[],"apps":["damus","primal"],"created":"2026-02-01T17:27:39Z"},{"n":273,"t":"Make Relays Fast Again","cat":"Relay Issues","labels":["relay","performance"],"nips":[],"kinds":[],"apps":[],"created":"2026-01-30T18:44:42Z"},{"n":272,"t":"Requiring LUD 18 breaks interoperability LN send","cat":"General","labels":["alby","minibits"],"nips":[],"kinds":[],"apps":["alby"],"created":"2026-01-08T20:23:48Z"},{"n":271,"t":"request for comment: add issue dependencies extension to git NIP-34","cat":"RFCs","labels":["nip","request-for-comment","nip-34","kind-1622"],"nips":["nip-34"],"kinds":["kind-1622"],"apps":[],"created":"2026-01-03T21:23:35Z"},{"n":269,"t":"Transcoding of Videos - Solving the issue of large media files","cat":"RFCs","labels":["nip-92","media","imeta","request-for-comment"],"nips":["nip-92"],"kinds":[],"apps":[],"created":"2025-12-31T22:03:18Z"},{"n":268,"t":"sondre's profile - relay patch bot","cat":"General","labels":["discoverability"],"nips":[],"kinds":[],"apps":[],"created":"2025-12-26T20:47:46Z"},{"n":267,"t":"Re-publish events when user edits relays","cat":"Best Practices","labels":["best-practice","profile","unhappy-path","nostria"],"nips":[],"kinds":[],"apps":[],"created":"2025-12-26T15:47:19Z"},{"n":266,"t":"Investigate nip-17 group injection claim","cat":"General","labels":["DM","security","nip-17","unverified","nip-4"],"nips":["nip-17","nip-4"],"kinds":[],"apps":[],"created":"2025-12-20T22:21:25Z"},{"n":265,"t":"nos.lol broken nip-77 support","cat":"Relay Issues","labels":["relay","nip-11","nip-77"],"nips":["nip-11","nip-77"],"kinds":[],"apps":[],"created":"2025-12-16T20:24:13Z"},{"n":264,"t":"Devs kits & tooling","cat":"Meta","labels":["meta","devkit"],"nips":[],"kinds":[],"apps":[],"created":"2025-12-10T17:11:32Z"},{"n":262,"t":"Request for comment: profile/kind0 with invalid signature","cat":"RFCs","labels":["nostrudel","ndk","yakihonne","kind0","profile","request-for-comment","jumble","sherlock"],"nips":[],"kinds":["kind0","kind-0"],"apps":["nostrudel","ndk","yakihonne","jumble"],"created":"2025-12-02T16:44:02Z"},{"n":261,"t":"creator subscriptions","cat":"General","labels":[],"nips":[],"kinds":[],"apps":[],"created":"2025-11-22T20:51:07Z"},{"n":259,"t":"ProofMode media for nostr tracker","cat":"General","labels":["media","divine"],"nips":[],"kinds":[],"apps":[],"created":"2025-11-16T20:34:41Z"},{"n":258,"t":"Vines (Replaceable video events)","cat":"General","labels":["divine"],"nips":[],"kinds":[],"apps":[],"created":"2025-11-16T20:31:03Z"},{"n":250,"t":"nostrCI/schemata finding: gathr.gives event with kind444 fails validation","cat":"nostrCI / Schemata","labels":["nostrCI","mls","schemata","gathr","detective-work","kind-444","nip-ee"],"nips":["nip-ee"],"kinds":["kind-444"],"apps":[],"created":"2025-09-25T04:27:33Z"},{"n":249,"t":"nostrCI/schemata finding: zap.stream incorrectly uses kind6 re-post instead of kind16 re-post for kind-1111 event","cat":"nostrCI / Schemata","labels":["zapstream","nostrCI","kind-1111","schemata","kind-6","kind-16"],"nips":[],"kinds":["kind-1111","kind-6","kind-16"],"apps":["zapstream"],"created":"2025-09-20T04:25:18Z"},{"n":246,"t":"nostrCI/schemata finding - satlantis should not submit empty g tags","cat":"nostrCI / Schemata","labels":["nostrCI","g-tag","schemata","satlantis","kind-31923","nip-52"],"nips":["nip-52"],"kinds":["kind-31923"],"apps":[],"created":"2025-09-18T02:11:38Z"},{"n":245,"t":"Rizful Primal NWC trouble","cat":"General","labels":["nwc","nip-47"],"nips":["nip-47"],"kinds":[],"apps":[],"created":"2025-09-17T14:09:58Z"},{"n":244,"t":"Test relays","cat":"Relay Issues","labels":["relay"],"nips":[],"kinds":[],"apps":[],"created":"2025-08-27T17:29:36Z"},{"n":243,"t":"Nip-44 encryption of nip51 lists in lieu of nip-04","cat":"General","labels":["nip-44","nip-51","nip-4"],"nips":["nip-44","nip-51","nip-4"],"kinds":[],"apps":[],"created":"2025-08-25T17:38:45Z"},{"n":241,"t":"zap gates/zapwall","cat":"General","labels":["zaps  \u26a1","fanfares.io","zapwall","gated"],"nips":[],"kinds":[],"apps":[],"created":"2025-08-23T13:10:42Z"},{"n":240,"t":"outbox auth to all relays","cat":"RFCs","labels":["help wanted","amethyst","outbox","request-for-comment","nip-65"],"nips":["nip-65"],"kinds":[],"apps":["amethyst"],"created":"2025-08-22T19:16:43Z"},{"n":234,"t":"defunct relays","cat":"Relay Issues","labels":["relay","defunct"],"nips":[],"kinds":[],"apps":[],"created":"2025-08-18T23:40:05Z"},{"n":230,"t":"Vlogs","cat":"General","labels":[],"nips":[],"kinds":[],"apps":[],"created":"2025-08-16T01:21:49Z"},{"n":229,"t":"nostrCI: malicious relay","cat":"nostrCI / Schemata","labels":["nostrCI"],"nips":[],"kinds":[],"apps":[],"created":"2025-08-11T17:12:15Z"},{"n":228,"t":"nostrCI: profile verification checker","cat":"nostrCI / Schemata","labels":["nostrCI"],"nips":[],"kinds":[],"apps":[],"created":"2025-08-11T17:01:17Z"},{"n":227,"t":"nostrCI: event verification checker","cat":"nostrCI / Schemata","labels":["nostrCI"],"nips":[],"kinds":[],"apps":[],"created":"2025-08-11T16:56:49Z"},{"n":226,"t":"unexpected make_invoice response Yakihonne NWC Damus","cat":"General","labels":["damus","nwc","yakihonne","nip-47"],"nips":["nip-47"],"kinds":[],"apps":["damus","yakihonne"],"created":"2025-08-08T16:33:13Z"},{"n":225,"t":"Primal wallet <-> Damus NWC setup failure","cat":"General","labels":["damus","primal","nwc","nip-47"],"nips":["nip-47"],"kinds":[],"apps":["damus","primal"],"created":"2025-08-06T18:05:27Z"},{"n":224,"t":"NostrCI: check for inefficient app connection (\"50 websocket connections\")","cat":"Relay Issues","labels":["relay","nostrCI"],"nips":[],"kinds":[],"apps":[],"created":"2025-08-06T16:32:28Z"},{"n":223,"t":"creating keys on nostr.com cannot post in damus iOS","cat":"Bugs & Issues","labels":["damus","onboarding","pain","nostr.com","cant-post"],"nips":[],"kinds":[],"apps":["damus"],"created":"2025-08-03T21:05:06Z"},{"n":221,"t":"nostrpopart incorrectly uses longform kinds","cat":"General","labels":["soapbox","longform","nip-23","vibe-coded","mkstack"],"nips":["nip-23"],"kinds":[],"apps":[],"created":"2025-07-29T14:07:24Z"},{"n":219,"t":"White nose rugs contact list","cat":"General","labels":["wipe","white-noise","nip-2"],"nips":["nip-2"],"kinds":[],"apps":[],"created":"2025-07-27T18:16:25Z"},{"n":218,"t":"Relay Hints Cap at N max relays","cat":"Best Practices","labels":["best-practice","kind-10002","nip-65"],"nips":["nip-65"],"kinds":["kind-10002"],"apps":[],"created":"2025-07-26T13:22:57Z"},{"n":217,"t":"geyser LNURL borked","cat":"General","labels":["zaps  \u26a1"],"nips":[],"kinds":[],"apps":[],"created":"2025-07-25T17:22:51Z"},{"n":215,"t":"Satlantis rugs follow list, replaces nip-05","cat":"General","labels":["wipe","nip-05","nip-5"],"nips":["nip-05","nip-5"],"kinds":[],"apps":[],"created":"2025-07-24T02:38:27Z"},{"n":214,"t":"Zaps from nostur stream do not show up in Zapstream","cat":"General","labels":["zaps  \u26a1","nostur","zapstream"],"nips":[],"kinds":[],"apps":["nostur","zapstream"],"created":"2025-07-22T13:39:23Z"},{"n":213,"t":"Detecting, and Surfacing Impersonation Best Practices","cat":"RFCs","labels":["best-practice","nip-05","request-for-comment","WOT","nip-5","nip-85"],"nips":["nip-05","nip-5","nip-85"],"kinds":[],"apps":[],"created":"2025-07-21T20:15:15Z"},{"n":212,"t":"white noise rugs relay lists","cat":"Relay Issues","labels":["relay","wipe","white-noise"],"nips":[],"kinds":[],"apps":[],"created":"2025-07-16T16:44:28Z"},{"n":210,"t":"Only primal can find user relays","cat":"Relay Issues","labels":["primal","relay","missing","kind-10002"],"nips":[],"kinds":["kind-10002"],"apps":["primal"],"created":"2025-07-11T18:35:36Z"},{"n":209,"t":"RFC: relay selection best practices","cat":"Relay Issues","labels":["relay","outbox","best-practice","request-for-comment","pain"],"nips":[],"kinds":[],"apps":[],"created":"2025-07-08T19:58:46Z"},{"n":208,"t":"Convert nostr commerce schema to nostrability/schemata","cat":"nostrCI / Schemata","labels":["nostrCI","nip-99"],"nips":["nip-99"],"kinds":[],"apps":[],"created":"2025-07-06T21:29:35Z"},{"n":207,"t":"Naddr generated in primal studio does not open in jumble Iris, Nosotros, Nostrudel, Notedeck and Yakihonne","cat":"General","labels":["primal","longform"],"nips":[],"kinds":[],"apps":["primal"],"created":"2025-07-06T13:43:44Z"},{"n":206,"t":"Media Server: Listing","cat":"RFCs","labels":["blossom","request-for-comment","nip-71"],"nips":["nip-71"],"kinds":[],"apps":[],"created":"2025-07-01T16:46:14Z"},{"n":205,"t":"Badges: unclear spec/implementation","cat":"RFCs","labels":["request-for-comment","nip-58"],"nips":["nip-58"],"kinds":[],"apps":[],"created":"2025-06-17T22:17:47Z"},{"n":204,"t":"Troubleshooting advanced relay setup","cat":"Relay Issues","labels":["help wanted","coracle","relay","nostrudel"],"nips":[],"kinds":[],"apps":["coracle","nostrudel"],"created":"2025-06-13T14:38:49Z"},{"n":203,"t":"Nostrudel does not check zapper pubkey","cat":"General","labels":["zaps  \u26a1","nostrudel"],"nips":[],"kinds":[],"apps":["nostrudel"],"created":"2025-06-11T00:17:28Z"},{"n":201,"t":"mute list behavior","cat":"General","labels":["mute","nip-51","kind-10000","kind-30000"],"nips":["nip-51"],"kinds":["kind-10000","kind-30000"],"apps":[],"created":"2025-06-04T02:52:32Z"},{"n":200,"t":"RFC: publish relay list and profile to all relays (profiles not accessible on relays)","cat":"RFCs","labels":["profile","request-for-comment"],"nips":[],"kinds":[],"apps":[],"created":"2025-05-23T15:58:47Z"},{"n":199,"t":"RFC: collaborative document spec","cat":"RFCs","labels":["request-for-comment","collaborative-docs"],"nips":[],"kinds":[],"apps":[],"created":"2025-05-22T15:29:03Z"},{"n":198,"t":"add dev documentation for nostrability/schemata","cat":"nostrCI / Schemata","labels":["documentation","nostrCI"],"nips":[],"kinds":[],"apps":[],"created":"2025-05-21T20:12:12Z"},{"n":196,"t":"human readable signer permissions","cat":"Best Practices","labels":["best-practice","kind-39089","nos2x","dvmdash","humans"],"nips":[],"kinds":["kind-39089"],"apps":[],"created":"2025-05-20T14:54:47Z"},{"n":195,"t":"user pain: perpetual fine grained permissions pop-up NIP-07 + nostr app","cat":"Bugs & Issues","labels":["coracle","amethyst","snort","primal","yakihonne","unintended-consequences","unexpected-behavior","nip-42"],"nips":["nip-42","nip-07","nip-7","nip-98"],"kinds":["kind-30078"],"apps":["coracle","amethyst","snort","primal","yakihonne","flotilla"],"created":"2025-05-19T13:43:33Z"},{"n":194,"t":"nip-60 cashu wallet broken interoperability cross apps","cat":"Bugs & Issues","labels":["cashu","nip-60","unexpected-behavior","pain"],"nips":["nip-60"],"kinds":[],"apps":[],"created":"2025-05-15T16:55:49Z"},{"n":193,"t":"NIP-59 Gift Wrap and Encrypted Field Best Practices","cat":"Best Practices","labels":["best-practice","giftwrap","encrypted-field","nip-59"],"nips":["nip-59"],"kinds":[],"apps":[],"created":"2025-05-15T14:33:19Z"},{"n":190,"t":"Damus can't read amethyst qr (nprofile)","cat":"General","labels":["damus","amethyst","onboarding","nprofile"],"nips":[],"kinds":[],"apps":["damus","amethyst"],"created":"2025-05-05T02:38:21Z"},{"n":187,"t":"Request for comment: DVMCP - reflection pattern from gRPC","cat":"RFCs","labels":["nip-89","dvm","request-for-comment","dvmcp","grpc","nip-90"],"nips":["nip-89","nip-90"],"kinds":[],"apps":[],"created":"2025-04-24T20:54:02Z"},{"n":185,"t":"Gibberish lists","cat":"Bugs & Issues","labels":["amethyst","nostrudel","unexpected-behavior"],"nips":[],"kinds":[],"apps":["amethyst","nostrudel"],"created":"2025-04-17T13:16:41Z"},{"n":184,"t":"Neverending zap split","cat":"Bugs & Issues","labels":["amethyst","zaps  \u26a1","habla","longform","unexpected-behavior"],"nips":[],"kinds":[],"apps":["amethyst","habla"],"created":"2025-04-15T04:08:54Z"},{"n":181,"t":"inconsistent nostur & primal quote note appearance in nostrudel","cat":"Bugs & Issues","labels":["primal","nostur","nostrudel","quote","q-tag","unexpected-behavior"],"nips":[],"kinds":[],"apps":["primal","nostur","nostrudel"],"created":"2025-04-11T14:16:14Z"},{"n":179,"t":"fiatjaf's relay does not filter out hellthreads","cat":"Relay Issues","labels":["coracle","relay","gossip","notification","unexpected-behavior","nip-65","hellthread"],"nips":["nip-65"],"kinds":[],"apps":["coracle","gossip"],"created":"2025-04-04T21:26:00Z"},{"n":177,"t":"notes sent \"in the future\" from amethyst appear at top of feed for damus","cat":"General","labels":["damus","amethyst","unintended-consequences"],"nips":[],"kinds":[],"apps":["damus","amethyst"],"created":"2025-03-28T19:46:13Z"},{"n":175,"t":"nostrCI test case: check for invalid NIP-05","cat":"nostrCI / Schemata","labels":["invalid","nostrCI","nip-05","nip-5"],"nips":["nip-05","nip-5"],"kinds":[],"apps":[],"created":"2025-03-27T19:36:26Z"},{"n":173,"t":"long form article posted in yakihonne not displaying in damus","cat":"Bugs & Issues","labels":["damus","habla","longform","yakihonne","nip-23","unexpected-behavior"],"nips":["nip-23"],"kinds":[],"apps":["damus","habla","yakihonne"],"created":"2025-03-20T02:26:18Z"},{"n":171,"t":"seeking feedback: first nostrCI automated testing issue","cat":"RFCs","labels":["nip-10","nostrCI","request-for-comment","selenium","JSON","schemata"],"nips":["nip-10"],"kinds":[],"apps":[],"created":"2025-03-10T16:32:12Z"},{"n":170,"t":"Different clients use different lightning address fields","cat":"General","labels":["coracle","lud16","ln-address","lud06"],"nips":[],"kinds":[],"apps":["coracle"],"created":"2025-03-04T23:49:24Z"},{"n":168,"t":"Advanced search syntax placeholder","cat":"RFCs","labels":["ditto","search","request-for-comment"],"nips":[],"kinds":[],"apps":["ditto"],"created":"2025-02-23T05:07:03Z"},{"n":165,"t":"do not use kind1 notes for non-social media apps/different types of apps","cat":"RFCs","labels":["best-practice","request-for-comment"],"nips":[],"kinds":[],"apps":[],"created":"2025-02-18T16:57:46Z"},{"n":164,"t":"do not strip unknown data","cat":"RFCs","labels":["best-practice","request-for-comment","unknown-kinds"],"nips":[],"kinds":[],"apps":[],"created":"2025-02-07T16:30:27Z"},{"n":163,"t":"Unclear nip-42  auth spec and/or behavior","cat":"RFCs","labels":["nip-70","unexpected-behavior","request-for-comment","auth","nip-42","kind-22242"],"nips":["nip-70","nip-42"],"kinds":["kind-22242"],"apps":[],"created":"2025-02-01T19:03:22Z"},{"n":162,"t":"today migration: blurhash to thumbhash","cat":"RFCs","labels":["nip-92","upgrade","request-for-comment"],"nips":["nip-92"],"kinds":[],"apps":[],"created":"2025-01-31T21:12:30Z"},{"n":161,"t":"Nostrability dev feedback 2025","cat":"General","labels":[],"nips":[],"kinds":[],"apps":[],"created":"2025-01-28T20:39:45Z"},{"n":160,"t":"Unmaintained apps \ud83e\udea6","cat":"General","labels":[],"nips":[],"kinds":[],"apps":[],"created":"2025-01-25T21:56:11Z"},{"n":159,"t":"Duplicate relay entries nprofile","cat":"Relay Issues","labels":["bug","damus","primal","relay"],"nips":[],"kinds":[],"apps":["damus","primal"],"created":"2025-01-25T20:29:06Z"},{"n":158,"t":"nostrCI: check for relays returning too much information","cat":"Relay Issues","labels":["relay","nostrCI-good-first-issue","best-practice","nostrCI","performance"],"nips":[],"kinds":[],"apps":[],"created":"2025-01-24T18:34:24Z"},{"n":157,"t":"nutzap and zap (in)compatibility","cat":"General","labels":["question","zaps  \u26a1","cashu","nip-60","nip-57","nip-61","fork"],"nips":["nip-60","nip-57","nip-61"],"kinds":[],"apps":[],"created":"2025-01-24T18:25:41Z"},{"n":154,"t":"deprecate user facing noteID in favor of neventID (i.e. in share note)","cat":"Best Practices","labels":["damus","primal","gossip","iris","yakihonne","best-practice","deprecated","nos-social"],"nips":[],"kinds":[],"apps":["damus","primal","gossip","iris","yakihonne"],"created":"2025-01-23T18:21:55Z"},{"n":153,"t":"primal zap receipts are missing and not showing on nostr.band","cat":"General","labels":["primal","zaps  \u26a1","nostr.band","nip-57"],"nips":["nip-57"],"kinds":[],"apps":["primal"],"created":"2025-01-21T12:55:03Z"},{"n":152,"t":"Amethyst DM cannot be seen by damus NIP-17","cat":"General","labels":["DM","nip-17","nip-4"],"nips":["nip-17","nip-4"],"kinds":[],"apps":[],"created":"2025-01-21T01:52:11Z"},{"n":151,"t":"yakihonne generated LN address not recognized by Damus","cat":"General","labels":["damus","coracle","missing","yakihonne","ln-address"],"nips":[],"kinds":[],"apps":["damus","coracle","yakihonne"],"created":"2025-01-13T20:08:18Z"},{"n":150,"t":"primal does not display quoted longform article event in kind1 feed (\"event not found\")","cat":"General","labels":["damus","primal","quote","iris","missing","longform","yakihonne","nip-23"],"nips":["nip-23"],"kinds":[],"apps":["damus","primal","iris","yakihonne"],"created":"2025-01-13T18:32:26Z"},{"n":146,"t":"NIP-23 markdown addendum (inconsistent longform rendering)","cat":"General","labels":["primal","longform","yakihonne","njump","nip-23"],"nips":["nip-23"],"kinds":[],"apps":["primal","yakihonne","njump"],"created":"2025-01-01T00:32:41Z"},{"n":145,"t":"minibits cannot zap primal/strike","cat":"General","labels":["primal","zaps  \u26a1","minibits","strike"],"nips":[],"kinds":[],"apps":["primal"],"created":"2024-12-30T20:47:13Z"},{"n":143,"t":"NIP-05 should be emphasized by Nostr clients (onboarding)","cat":"Best Practices","labels":["best-practice","onboarding","nip-05","nostr-address","proposal","nip-5"],"nips":["nip-05","nip-5"],"kinds":[],"apps":[],"created":"2024-12-30T17:47:28Z"},{"n":142,"t":"PFP from Bluesky Profiles via Bridgyfed do not render","cat":"General","labels":["kind0","BS","PFP","bridgyfed"],"nips":[],"kinds":["kind0"],"apps":[],"created":"2024-12-30T17:11:24Z"},{"n":141,"t":"Primal Bluesky Bridge IMETA incompatibility","cat":"General","labels":["primal","nip-92","media","imeta","BS"],"nips":["nip-92"],"kinds":[],"apps":["primal"],"created":"2024-12-28T20:14:43Z"},{"n":139,"t":"Bolt12 address not compatible with zaps, fetching invoices","cat":"General","labels":["zaps  \u26a1","bolt12","nip-57"],"nips":["nip-57"],"kinds":[],"apps":[],"created":"2024-12-03T02:54:15Z"},{"n":138,"t":"broken image markdown long form articles","cat":"Bugs & Issues","labels":["primal","nostrudel","habla","longform","yakihonne","nip-23","unexpected-behavior","media"],"nips":["nip-23"],"kinds":[],"apps":["primal","nostrudel","habla","yakihonne"],"created":"2024-12-02T16:15:46Z"},{"n":127,"t":"damus tag does not trigger primal notification; does not trigger snort notification","cat":"General","labels":["damus","snort","primal","notification"],"nips":[],"kinds":[],"apps":["damus","snort","primal"],"created":"2024-11-05T16:24:43Z"},{"n":123,"t":"minibits cannot reliably zap coinos (via amethyst NWC)","cat":"General","labels":["amethyst","nwc","zaps  \u26a1","coinOS","nip-47","minibits","reliability"],"nips":["nip-47"],"kinds":[],"apps":["amethyst"],"created":"2024-10-31T01:28:07Z"},{"n":117,"t":"damus quote not seen by coracle","cat":"General","labels":["damus","coracle","quote","q-tag"],"nips":[],"kinds":[],"apps":["damus","coracle"],"created":"2024-10-24T16:14:55Z"},{"n":116,"t":"Kind 30000 Yuge 2.5k mute list borks amethyst, damus","cat":"General","labels":["damus","amethyst","test","mute","nip-51","longtail","30000","deprecated"],"nips":["nip-51"],"kinds":["kind-30000"],"apps":["damus","amethyst"],"created":"2024-10-23T14:56:34Z"},{"n":113,"t":"minibits cannot zap alby","cat":"General","labels":["zaps  \u26a1","alby","minibits"],"nips":[],"kinds":[],"apps":["alby"],"created":"2024-10-21T19:25:10Z"},{"n":111,"t":"profile edits are not propagated / reflected across apps","cat":"Bugs & Issues","labels":["njump","kind0","unexpected-behavior","wikifreedia"],"nips":[],"kinds":["kind0"],"apps":["njump"],"created":"2024-10-03T20:13:22Z"},{"n":110,"t":"alby x amethyst user cannot zap","cat":"General","labels":["amethyst","zaps  \u26a1","alby"],"nips":[],"kinds":[],"apps":["amethyst","alby"],"created":"2024-10-02T16:40:27Z"},{"n":109,"t":"Name (former username) not specified lead to interoperability issue","cat":"General","labels":["kind-0"],"nips":[],"kinds":["kind-0"],"apps":[],"created":"2024-10-02T06:03:56Z"},{"n":108,"t":"beyond 10002 - triaging relay types","cat":"Relay Issues","labels":["relay","unintended-consequences","draft-NIP"],"nips":[],"kinds":[],"apps":[],"created":"2024-09-30T14:03:08Z"},{"n":102,"t":"Muting a user in Primal will reset muted notes in Coracle","cat":"General","labels":["coracle","primal","mute","wipe","nip-51","kind-10000"],"nips":["nip-51"],"kinds":["kind-10000"],"apps":["coracle","primal"],"created":"2024-09-22T12:12:38Z"},{"n":98,"t":"Mastodon / activitypub / fediverse DM to nostr warning","cat":"Best Practices","labels":["DM","mostr","best-practice","fediverse","activitypub"],"nips":[],"kinds":[],"apps":[],"created":"2024-09-17T14:59:34Z"},{"n":95,"t":"0xchat wipes contact list","cat":"General","labels":["nip-2"],"nips":["nip-2"],"kinds":[],"apps":[],"created":"2024-09-15T03:05:12Z"},{"n":94,"t":"Zap receipts generated as if sending to self / incorrect p tag use","cat":"General","labels":["zaps  \u26a1","alby","notification"],"nips":[],"kinds":[],"apps":["alby"],"created":"2024-09-13T13:55:39Z"},{"n":92,"t":"Dilger's relay tester","cat":"Relay Issues","labels":["relay","nostrCI"],"nips":[],"kinds":[],"apps":[],"created":"2024-09-10T16:08:06Z"},{"n":90,"t":"Known nostr attacks","cat":"General","labels":["red-team"],"nips":[],"kinds":[],"apps":[],"created":"2024-09-09T22:41:48Z"},{"n":89,"t":"do not count all emoji reactions as likes","cat":"Best Practices","labels":["gossip","kind7","best-practice","reaction"],"nips":[],"kinds":["kind7"],"apps":["gossip"],"created":"2024-09-09T18:28:15Z"},{"n":88,"t":"reactions should not be used to mark posts as spam/unwanted","cat":"General","labels":["amethyst","kind7","1984","report","moderation","reaction","unintended-consequences","kind-7"],"nips":[],"kinds":["kind7","kind-7"],"apps":["amethyst"],"created":"2024-09-07T15:26:09Z"},{"n":76,"t":"convert app generated url.com/noteID to nostr:noteID prior to publication; naddr; npub; nevent","cat":"Best Practices","labels":["amethyst","satellite","primal","nostrudel","habla","yakihonne","best-practice","njump"],"nips":["nip-21"],"kinds":[],"apps":["amethyst","primal","nostrudel","habla","yakihonne","njump","jumble"],"created":"2024-08-28T15:49:10Z"},{"n":75,"t":"Fountain wipes contact list","cat":"General","labels":["fountain","nip-2"],"nips":["nip-2"],"kinds":[],"apps":["fountain"],"created":"2024-08-28T05:05:24Z"},{"n":67,"t":"Primal to amethyst QR npub scan is borked","cat":"General","labels":["amethyst","primal"],"nips":[],"kinds":[],"apps":["amethyst","primal"],"created":"2024-08-23T22:33:30Z"},{"n":66,"t":"Monthly / recurring donations NWC placeholder (positive interoperability)","cat":"General","labels":["zaps  \u26a1","nip-47"],"nips":["nip-47"],"kinds":[],"apps":[],"created":"2024-08-23T12:56:01Z"},{"n":64,"t":"Twitter NIP-01 interoperability","cat":"General","labels":["twitter","nip-1"],"nips":["nip-1"],"kinds":[],"apps":[],"created":"2024-08-23T12:33:14Z"},{"n":63,"t":"Investigate nostrify schema for app testing","cat":"General","labels":[],"nips":[],"kinds":[],"apps":[],"created":"2024-08-22T15:23:07Z"},{"n":62,"t":"Seed phrases interoperability (placeholder via nostriga)","cat":"General","labels":[],"nips":[],"kinds":[],"apps":[],"created":"2024-08-22T09:03:45Z"},{"n":60,"t":"call for nostrability feedback","cat":"Meta","labels":["meta"],"nips":[],"kinds":[],"apps":[],"created":"2024-08-21T10:21:50Z"},{"n":59,"t":"quote highlight syntax/best practice [placeholder]","cat":"General","labels":["damus","highlight"],"nips":[],"kinds":[],"apps":["damus"],"created":"2024-08-20T14:01:09Z"},{"n":57,"t":"amethyst reply to yakihonne long form post appears as stand-alone note","cat":"General","labels":["amethyst","reply","longform","yakihonne","replaceable event","nip-23","kind1"],"nips":["nip-23"],"kinds":["kind1"],"apps":["amethyst","yakihonne"],"created":"2024-08-16T21:18:00Z"},{"n":56,"t":"Primal/strike cannot zap LNbits","cat":"General","labels":["primal","zaps  \u26a1","lnbits"],"nips":[],"kinds":[],"apps":["primal"],"created":"2024-08-16T05:00:24Z"},{"n":55,"t":"t-tags: Some clients aren't lowercasing hashtags","cat":"Best Practices","labels":["hashtags","t-tag","nostrCI-good-first-issue","best-practice"],"nips":[],"kinds":[],"apps":[],"created":"2024-08-15T19:18:41Z"},{"n":54,"t":"quoting a user without p-tag does not generate notifications","cat":"General","labels":["damus","primal","nostur","quote","p-tag","notification"],"nips":[],"kinds":[],"apps":["damus","primal","nostur"],"created":"2024-08-15T15:52:01Z"},{"n":51,"t":"Receiving via zeus wallet in damus sometimes does not trigger zap notification","cat":"General","labels":["damus","primal","zaps  \u26a1","notification"],"nips":[],"kinds":[],"apps":["damus","primal"],"created":"2024-07-01T15:35:24Z"},{"n":50,"t":"Snort wipes mutes","cat":"General","labels":["snort","mute"],"nips":[],"kinds":[],"apps":["snort"],"created":"2024-07-01T13:52:08Z"},{"n":46,"t":"citrine + nostrudel ? wipes mute list","cat":"General","labels":["coracle","nostrudel","mute","wipe","freerse","citrine","nip-51"],"nips":["nip-51"],"kinds":[],"apps":["coracle","nostrudel"],"created":"2024-05-30T20:03:07Z"},{"n":45,"t":"ublog wipes mute list","cat":"General","labels":["mute","ublog","wipe","nip-51"],"nips":["nip-51"],"kinds":[],"apps":[],"created":"2024-05-30T20:01:27Z"},{"n":42,"t":"Cannot find a note - notify user, and provide hint/suggested next steps","cat":"Relay Issues","labels":["damus","lost notes","relay","gossip","note not found","outbox","best-practice"],"nips":[],"kinds":[],"apps":["damus","gossip"],"created":"2024-05-24T21:46:31Z"},{"n":41,"t":"end user cannot read from relay (relays reject large contact lists )","cat":"Relay Issues","labels":["damus","relay","69764","event too large","nip-11","unexpected-behavior","contact-lists","nip-2"],"nips":["nip-11","nip-2"],"kinds":[],"apps":["damus"],"created":"2024-05-24T20:25:54Z"},{"n":40,"t":"Coracle has trouble loading quotes","cat":"Relay Issues","labels":["coracle","relay","nostrudel","quote","missing","10002","e-tag","unexpected-behavior"],"nips":[],"kinds":["kind-10002"],"apps":["coracle","nostrudel"],"created":"2024-05-20T17:21:06Z"},{"n":39,"t":"Primal to WOS zap does not show","cat":"General","labels":["primal","zaps  \u26a1","walletofsatoshi"],"nips":[],"kinds":[],"apps":["primal"],"created":"2024-05-16T01:32:18Z"},{"n":38,"t":"nip10 test corpus","cat":"General","labels":["nip","nip-10","test"],"nips":["nip-10"],"kinds":[],"apps":[],"created":"2024-05-09T17:00:18Z"},{"n":33,"t":"Nests breaks damus follows","cat":"General","labels":["damus","nests"],"nips":[],"kinds":[],"apps":["damus"],"created":"2024-04-20T21:21:49Z"},{"n":31,"t":"NIPs localization","cat":"General","labels":[],"nips":[],"kinds":[],"apps":[],"created":"2024-04-14T18:59:10Z"},{"n":28,"t":"Cannot unmute in amethyst from damus created mute list (kind 30000 and kind 10000)","cat":"General","labels":["damus","amethyst","nip-51","kind-10000","kind-30000"],"nips":["nip-51"],"kinds":["kind-10000","kind-30000"],"apps":["damus","amethyst"],"created":"2024-04-04T18:25:23Z"},{"n":26,"t":"Zap Stream wipes contact list created by Damus","cat":"General","labels":["damus","follows","zapstream","nip-2"],"nips":["nip-2"],"kinds":[],"apps":["damus","zapstream"],"created":"2024-03-25T19:15:51Z"},{"n":25,"t":"update to \"secret\" passing URL scheme (f/k/a Coracle can't use Gossip as a NIP-46 bunker)","cat":"General","labels":["coracle","gossip","security","nsecbunker","nsec.app","ndk","habla","nip-46"],"nips":["nip-46"],"kinds":[],"apps":["coracle","gossip","ndk","habla"],"created":"2024-03-14T01:23:28Z"},{"n":23,"t":"Can't see primal, npub.cash zaps in Damus","cat":"General","labels":["damus","primal","zaps  \u26a1","npub.cash","missing"],"nips":[],"kinds":[],"apps":["damus","primal"],"created":"2024-02-27T16:03:00Z"},{"n":21,"t":"Reliance on handful of mega relays / relay centralization","cat":"Relay Issues","labels":["relay"],"nips":[],"kinds":[],"apps":[],"created":"2024-02-22T18:16:16Z"},{"n":20,"t":"Missing note","cat":"Relay Issues","labels":["damus","relay","gossip","missing"],"nips":[],"kinds":[],"apps":["damus","gossip"],"created":"2024-02-21T17:19:13Z"},{"n":18,"t":"Mike Dilger's Breaking NIPs list","cat":"General","labels":["gossip"],"nips":[],"kinds":[],"apps":["gossip"],"created":"2024-02-15T19:49:13Z"},{"n":16,"t":"Primal -> Damus -> Snort lost follows","cat":"General","labels":["damus","snort","primal"],"nips":[],"kinds":[],"apps":["damus","snort","primal"],"created":"2024-02-02T22:36:36Z"},{"n":14,"t":"find best place to store non-NIP implementation details/best practices","cat":"General","labels":[],"nips":[],"kinds":[],"apps":[],"created":"2024-02-01T03:28:50Z"},{"n":11,"t":"Automate testing (nostrCI)","cat":"General","labels":["CI"],"nips":[],"kinds":[],"apps":[],"created":"2024-01-29T20:03:59Z"},{"n":5,"t":"Lost follows Amethyst -> Snort","cat":"General","labels":["amethyst","follows","snort"],"nips":[],"kinds":[],"apps":["amethyst","snort"],"created":"2024-01-24T21:20:50Z"},{"n":4,"t":"Lost follows (unknown clients)","cat":"General","labels":["follows","unknown client(s)"],"nips":[],"kinds":[],"apps":[],"created":"2024-01-24T20:33:34Z"},{"n":3,"t":"Amethyst <> Satellite; Coracle <> Satellite Communities incompatible","cat":"General","labels":["coracle","amethyst","satellite","communities"],"nips":[],"kinds":[],"apps":["coracle","amethyst"],"created":"2024-01-24T20:30:16Z"}];
+const CAT_COUNTS = {"General":79,"Relay Issues":19,"RFCs":16,"Best Practices":10,"Meta":2,"nostrCI / Schemata":9,"Bugs & Issues":9};
+const REVIEW_QUEUE = [{"issue":237,"title":"NIP-27 Text Note References","app":"nostur","proposed_status":"?","evidence":"NRTextParser.swift, Mentions.swift \u2014 code exists but not verified in-app","action":"Open nostur, write a note with nostr:npub mention, verify it renders as a clickable profile link","source":"code-review","date_added":"2026-03-18"},{"issue":247,"title":"NIP-36 Sensitive Content","app":"nostur","proposed_status":"?","evidence":"isNSFW property in codebase","action":"Post a note with content-warning tag, verify nostur blurs/hides it behind a click-to-reveal","source":"code-review","date_added":"2026-03-18"},{"issue":135,"title":"NIP-50 Search","app":"nostur","proposed_status":"?","evidence":"Unknown if NIP-50 relay search or local-only search","action":"Try searching in nostur \u2014 does it hit NIP-50 relays or only search local cache?","source":"code-review","date_added":"2026-03-18"},{"issue":135,"title":"NIP-50 Search","app":"jumble","proposed_status":"verify","evidence":"SearchPage + SEARCHABLE_RELAY_URLS in code \u2014 added to tracker as Tier 1 but should confirm live","action":"Open jumble.social, try searching for a term, confirm search results appear from NIP-50 relays","source":"code-review","date_added":"2026-03-18"}];
+const ISSUE_BASE = "https://github.com/nostrability/nostrability/issues/";
+
+// ── Stats ──
+let sYes=0, sNo=0, sUnk=0;
+DATA.forEach(t => t.r.forEach(r => Object.values(r.c).forEach(v => {
+  if(v==='y') sYes++; else if(v==='n') sNo++; else if(v==='?') sUnk++;
+})));
+const appSet = new Set();
+DATA.forEach(t => t.r.forEach(r => appSet.add(r.a.toLowerCase())));
+
+document.getElementById('stats-bar').innerHTML =
+  '<div class="stat blue"><div class="num">'+DATA.length+'</div><div class="label">Trackers</div></div>' +
+  '<div class="stat purple"><div class="num">'+appSet.size+'</div><div class="label">Apps</div></div>' +
+  '<div class="stat green"><div class="num">'+sYes+'</div><div class="label">Verified</div></div>' +
+  '<div class="stat red"><div class="num">'+sNo+'</div><div class="label">Missing</div></div>' +
+  '<div class="stat yellow"><div class="num">'+sUnk+'</div><div class="label">Unknown</div></div>' +
+  '<div class="stat"><div class="num">'+ISSUES.length+'</div><div class="label">Issues</div></div>';
+
+document.getElementById('tc-trackers').textContent = '(' + DATA.length + ')';
+document.getElementById('tc-apps').textContent = '(' + appSet.size + ')';
+document.getElementById('tc-issues').textContent = '(' + ISSUES.length + ')';
+
+// ── Tabs ──
+document.querySelectorAll('.tab').forEach(tab => {
+  tab.addEventListener('click', () => {
+    document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+    document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+    tab.classList.add('active');
+    document.getElementById('p-' + tab.dataset.tab).classList.add('active');
+    renderCrossTabResults(document.getElementById('search').value);
+  });
+});
+
+// ── Escape HTML ──
+function esc(s) { const d = document.createElement('div'); d.textContent = s; return d.innerHTML; }
+
+// ── Tracker Rendering ──
+function renderTrackers(filter) {
+  const grid = document.getElementById('tracker-grid');
+  const fl = (filter||'').toLowerCase();
+  const filtered = DATA.filter(t => {
+    if(!fl) return true;
+    return t.t.toLowerCase().includes(fl) || t.l.some(l => l.toLowerCase().includes(fl))
+      || t.r.some(r => r.a.toLowerCase().includes(fl));
+  });
+
+  if(!filtered.length) { grid.innerHTML = '<div class="empty-state">No trackers match your search</div>'; return; }
+
+  grid.innerHTML = filtered.map(t => {
+    let y=0,n=0,q=0,p=0;
+    t.r.forEach(r => Object.values(r.c).forEach(v => {
+      if(v==='y') y++; else if(v==='n') n++; else if(v==='?') q++; else if(v==='p') p++;
+    }));
+    const total = y+n+q+p || 1;
+    const labels = t.l.slice(0,4).map(l => {
+      let cls = 'label-tag';
+      if(l.startsWith('nip-')||l.startsWith('nip ')) cls += ' nip';
+      else if(l.startsWith('kind')) cls += ' kind';
+      return '<span class="'+cls+'">'+esc(l)+'</span>';
+    }).join('');
+    const title = esc(t.t.replace(/positive interoperability( tracker)?/gi,'').replace(/tracker/gi,'').trim());
+    return '<div class="tracker-card" onclick="openDetail('+t.n+')">' +
+      '<div class="card-header"><span class="card-title">'+title+'</span>' +
+      '<span class="card-num">#'+t.n+' \u00b7 '+t.r.length+' apps</span></div>' +
+      '<div class="card-labels">'+labels+'</div>' +
+      '<div class="bar-container">' +
+      '<div class="bar-yes" style="width:'+(y/total*100)+'%"></div>' +
+      '<div class="bar-no" style="width:'+(n/total*100)+'%"></div>' +
+      '<div class="bar-unk" style="width:'+(q/total*100)+'%"></div>' +
+      '<div class="bar-other" style="width:'+(p/total*100)+'%"></div>' +
+      '</div>' +
+      '<div class="bar-stats"><span class="g">'+y+' \u2705</span><span class="r">'+n+' \u274c</span><span class="y">'+q+' ?</span></div>' +
+      '</div>';
+  }).join('');
+}
+
+// ── App Rendering ──
+let appSort = 'trackers';
+function buildAppMap() {
+  const appMap = {};
+  DATA.forEach(t => t.r.forEach(r => {
+    const key = r.a.toLowerCase();
+    if(!appMap[key]) appMap[key] = {name: r.a, trackers: []};
+    const vals = Object.values(r.c);
+    appMap[key].trackers.push({
+      n: t.n, title: t.t.replace(/positive interoperability( tracker)?/gi,'').replace(/tracker/gi,'').trim(),
+      cells: vals
+    });
+  }));
+  return appMap;
+}
+
+function renderApps(filter) {
+  const grid = document.getElementById('app-grid');
+  const fl = (filter||'').toLowerCase();
+  const appMap = buildAppMap();
+
+  let apps = Object.values(appMap);
+  if(fl) apps = apps.filter(a => a.name.toLowerCase().includes(fl) ||
+    a.trackers.some(t => t.title.toLowerCase().includes(fl)));
+
+  if(appSort === 'trackers') apps.sort((a,b) => b.trackers.length - a.trackers.length);
+  else if(appSort === 'yes') apps.sort((a,b) =>
+    b.trackers.reduce((s,t) => s+t.cells.filter(c=>c==='y').length,0) -
+    a.trackers.reduce((s,t) => s+t.cells.filter(c=>c==='y').length,0));
+  else if(appSort === 'alpha') apps.sort((a,b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase()));
+
+  if(!apps.length) { grid.innerHTML = '<div class="empty-state">No apps match your search</div>'; return; }
+
+  grid.innerHTML = apps.slice(0,100).map(a => {
+    const totalY = a.trackers.reduce((s,t) => s+t.cells.filter(c=>c==='y').length, 0);
+    const totalN = a.trackers.reduce((s,t) => s+t.cells.filter(c=>c==='n').length, 0);
+    const totalQ = a.trackers.reduce((s,t) => s+t.cells.filter(c=>c==='?').length, 0);
+
+    const rows = a.trackers.slice(0,8).map(t => {
+      const dots = t.cells.slice(0,8).map(c =>
+        '<div class="dot dot-'+(c==='y'?'y':c==='n'?'n':c==='?'?'q':c==='p'?'p':'e')+'"></div>'
+      ).join('');
+      return '<div class="app-tracker-row"><span class="tracker-name">#'+t.n+' '+esc(t.title)+'</span>' +
+        '<span class="tracker-dots">'+dots+'</span></div>';
+    }).join('');
+
+    return '<div class="app-card" data-app="'+esc(a.name)+'">' +
+      '<div class="app-name">'+esc(a.name)+'</div>' +
+      '<div class="app-meta">'+a.trackers.length+' trackers \u00b7 '+
+      '<span style="color:var(--green)">'+totalY+'\u2705</span> '+
+      '<span style="color:var(--red)">'+totalN+'\u274c</span> '+
+      '<span style="color:var(--yellow)">'+totalQ+'?</span></div>' +
+      '<div class="app-trackers">'+rows+'</div>' +
+      (a.trackers.length > 8 ? '<div style="color:var(--text2);font-size:0.75rem;margin-top:0.3rem">+'+(a.trackers.length-8)+' more...</div>' : '') +
+      '</div>';
+  }).join('');
+}
+
+// Sort buttons
+document.querySelectorAll('.sort-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.sort-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    appSort = btn.dataset.sort;
+    renderApps(document.getElementById('search').value);
+  });
+});
+
+// App card click delegation (handles app-grid and cross-tab results)
+document.querySelector('.container').addEventListener('click', e => {
+  const card = e.target.closest('.app-card');
+  if(card && card.dataset.app) openAppDetail(card.dataset.app);
+});
+
+// ── Issue Rendering ──
+let activeCategory = null;
+function renderIssueChips() {
+  const chips = document.getElementById('issue-chips');
+  const cats = Object.entries(CAT_COUNTS).filter(([c]) => c !== 'Meta').sort((a,b) => b[1]-a[1]);
+  chips.innerHTML = '<span class="chip'+(activeCategory===null?' active':'')+'" data-cat="all">All <span class="chip-count">'+ISSUES.filter(i=>i.cat!=='Meta').length+'</span></span>' +
+    cats.map(([cat, count]) =>
+      '<span class="chip'+(activeCategory===cat?' active':'')+'" data-cat="'+esc(cat)+'">'+esc(cat)+' <span class="chip-count">'+count+'</span></span>'
+    ).join('');
+
+  chips.querySelectorAll('.chip').forEach(chip => {
+    chip.addEventListener('click', () => {
+      const cat = chip.dataset.cat;
+      activeCategory = cat === 'all' ? null : cat;
+      renderIssueChips();
+      renderIssues(document.getElementById('search').value);
+    });
+  });
+}
+
+function renderIssues(filter) {
+  const grid = document.getElementById('issue-grid');
+  const fl = (filter||'').toLowerCase();
+  let filtered = ISSUES.filter(i => i.cat !== 'Meta');
+
+  if(activeCategory) filtered = filtered.filter(i => i.cat === activeCategory);
+  if(fl) filtered = filtered.filter(i =>
+    i.t.toLowerCase().includes(fl) ||
+    i.labels.some(l => l.toLowerCase().includes(fl)) ||
+    String(i.n).includes(fl)
+  );
+
+  if(!filtered.length) { grid.innerHTML = '<div class="empty-state">No issues match your filter</div>'; return; }
+
+  grid.innerHTML = filtered.slice(0, 200).map(i => {
+    const tags = i.labels.slice(0,6).map(l => {
+      let cls = 'label-tag';
+      if(l.startsWith('nip-')||l.startsWith('nip ')) cls += ' nip';
+      else if(l.startsWith('kind')) cls += ' kind';
+      else if(l === i.cat.toLowerCase() || l === 'positive-interop') cls += ' cat';
+      return '<span class="'+cls+'">'+esc(l)+'</span>';
+    }).join('');
+    return '<a class="issue-card" href="'+ISSUE_BASE+i.n+'" target="_blank" rel="noopener">' +
+      '<div class="issue-title">'+esc(i.t)+'</div>' +
+      '<div class="issue-meta">' +
+      '<span class="label-tag cat">'+esc(i.cat)+'</span>' +
+      tags +
+      '<span class="issue-num">#'+i.n+'</span>' +
+      '</div></a>';
+  }).join('');
+}
+
+// ── Matrix Rendering ──
+let matrixVisibleCols = null; // null = all visible; Set of issue numbers when filtered
+
+function buildMatrixFilters() {
+  const filtersEl = document.getElementById('matrix-filters');
+
+  // Collect all NIP labels across trackers (from labels + title fallback)
+  const nipMap = {};  // nip key -> { label, issues }
+  function addNip(key, label, issueNum) {
+    if(!nipMap[key]) nipMap[key] = { label: label, issues: [] };
+    if(!nipMap[key].issues.includes(issueNum)) nipMap[key].issues.push(issueNum);
+  }
+  DATA.forEach(t => {
+    // From labels
+    (t.l || []).forEach(l => {
+      if(l.toLowerCase().startsWith('nip-') || l.toLowerCase().startsWith('nip ')) {
+        const key = l.toLowerCase().replace(/\s+/g, '-');
+        addNip(key, l, t.n);
+      }
+    });
+    // Fallback: extract NIP references from title (e.g. "NIP-17 DMs" or "nip 51")
+    const titleMatches = t.t.match(/nip[-\s](\d+[a-z0-9]*)/gi) || [];
+    titleMatches.forEach(m => {
+      const key = m.toLowerCase().replace(/\s+/g, '-');
+      const label = key;  // e.g. "nip-17"
+      addNip(key, label, t.n);
+    });
+  });
+
+  const nipEntries = Object.entries(nipMap).sort((a,b) => {
+    const na = parseInt(a[0].replace(/\D/g,''))||999;
+    const nb = parseInt(b[0].replace(/\D/g,''))||999;
+    return na - nb;
+  });
+
+  let html = '<div class="filter-section">';
+  html += '<span class="filter-label">Filter columns by NIP</span>';
+  html += '<div class="filter-chips">';
+  html += '<span class="chip active" data-mfilter="all">All <span class="chip-count">'+DATA.length+'</span></span>';
+  html += '<span class="chip" data-mfilter="clear">None</span>';
+  nipEntries.forEach(([key, val]) => {
+    html += '<span class="chip" data-mfilter="nip" data-nip="'+esc(key)+'" data-issues="'+val.issues.join(',')+'">'+esc(val.label)+' <span class="chip-count">'+val.issues.length+'</span></span>';
+  });
+  // Add "unlabeled" chip for trackers with no NIP label
+  const labeledIssues = new Set();
+  nipEntries.forEach(([k,v]) => v.issues.forEach(n => labeledIssues.add(n)));
+  const unlabeled = DATA.filter(t => !labeledIssues.has(t.n));
+  if(unlabeled.length) {
+    html += '<span class="chip" data-mfilter="nip" data-nip="unlabeled" data-issues="'+unlabeled.map(t=>t.n).join(',')+'">Other <span class="chip-count">'+unlabeled.length+'</span></span>';
+  }
+  html += '</div></div>';
+
+  filtersEl.innerHTML = html;
+
+  // Click handlers
+  filtersEl.querySelectorAll('.chip').forEach(chip => {
+    chip.addEventListener('click', () => {
+      const mode = chip.dataset.mfilter;
+      if(mode === 'all') {
+        matrixVisibleCols = null;
+        filtersEl.querySelectorAll('.chip').forEach(c => c.classList.remove('active'));
+        chip.classList.add('active');
+      } else if(mode === 'clear') {
+        matrixVisibleCols = new Set();
+        filtersEl.querySelectorAll('.chip').forEach(c => c.classList.remove('active'));
+        chip.classList.add('active');
+      } else if(mode === 'nip') {
+        // Toggle this NIP chip
+        const issueNums = chip.dataset.issues.split(',').map(Number);
+        const allChip = filtersEl.querySelector('[data-mfilter="all"]');
+        const clearChip = filtersEl.querySelector('[data-mfilter="clear"]');
+
+        // If currently "all", switch to only this NIP
+        if(matrixVisibleCols === null) {
+          matrixVisibleCols = new Set(issueNums);
+          allChip.classList.remove('active');
+          clearChip.classList.remove('active');
+          chip.classList.add('active');
+        } else {
+          // Toggle: add or remove these issues
+          if(chip.classList.contains('active')) {
+            issueNums.forEach(n => matrixVisibleCols.delete(n));
+            chip.classList.remove('active');
+          } else {
+            issueNums.forEach(n => matrixVisibleCols.add(n));
+            chip.classList.add('active');
+          }
+          allChip.classList.remove('active');
+          clearChip.classList.remove('active');
+          // If all are now selected, switch back to "all"
+          if(matrixVisibleCols.size >= DATA.length) {
+            matrixVisibleCols = null;
+            allChip.classList.add('active');
+            filtersEl.querySelectorAll('[data-mfilter="nip"]').forEach(c => c.classList.remove('active'));
+          }
+          if(matrixVisibleCols && matrixVisibleCols.size === 0) {
+            clearChip.classList.add('active');
+          }
+        }
+      }
+      applyMatrixFilter();
+    });
+  });
+}
+
+function applyMatrixFilter() {
+  const container = document.getElementById('matrix-container');
+  DATA.forEach((t, idx) => {
+    const colIdx = idx + 1; // +1 for app name column
+    const visible = matrixVisibleCols === null || matrixVisibleCols.has(t.n);
+    // Toggle header
+    const th = container.querySelector('th[data-col="'+colIdx+'"]');
+    if(th) th.classList.toggle('matrix-col-hidden', !visible);
+    // Toggle data cells
+    container.querySelectorAll('td[data-col="'+colIdx+'"]').forEach(td => {
+      td.classList.toggle('matrix-col-hidden', !visible);
+    });
+  });
+}
+
+function renderMatrix() {
+  const container = document.getElementById('matrix-container');
+  const appCount = {};
+  DATA.forEach(t => t.r.forEach(r => {
+    const k = r.a.toLowerCase();
+    appCount[k] = (appCount[k]||0) + 1;
+  }));
+  const topApps = Object.entries(appCount).sort((a,b)=>b[1]-a[1]).slice(0,30).map(e=>e[0]);
+
+  let html = '<table class="matrix-table"><thead><tr><th class="app-header">App</th>';
+  DATA.forEach((t, idx) => {
+    const short = esc(t.t.replace(/positive interoperability( tracker)?/gi,'')
+      .replace(/tracker/gi,'').trim());
+    html += '<th class="rotated" data-col="'+(idx+1)+'" title="'+esc(t.t)+'">'+short+'</th>';
+  });
+  html += '</tr></thead><tbody>';
+
+  topApps.forEach(appKey => {
+    let displayName = appKey;
+    for(const t of DATA) {
+      for(const r of t.r) {
+        if(r.a.toLowerCase() === appKey) { displayName = r.a; break; }
+      }
+      if(displayName !== appKey) break;
+    }
+
+    html += '<tr><td class="app-cell">'+esc(displayName)+'</td>';
+    DATA.forEach((t, idx) => {
+      const row = t.r.find(r => r.a.toLowerCase() === appKey);
+      if(!row) { html += '<td data-col="'+(idx+1)+'"></td>'; return; }
+      const vals = Object.values(row.c);
+      const y = vals.filter(v=>v==='y').length;
+      const n = vals.filter(v=>v==='n').length;
+      const q = vals.filter(v=>v==='?').length;
+      const tip = esc(displayName)+' \u00d7 '+esc(t.t.replace(/positive interoperability( tracker)?/gi,'').replace(/tracker/gi,'').trim())+': '+y+'\u2705 '+n+'\u274c '+q+'?';
+      if(y > 0 && n === 0 && q === 0) html += '<td class="m-y" title="'+tip+'" data-col="'+(idx+1)+'" data-issue="'+t.n+'">\u2705</td>';
+      else if(n > 0 && y === 0) html += '<td class="m-n" title="'+tip+'" data-col="'+(idx+1)+'" data-issue="'+t.n+'">\u274c</td>';
+      else if(q > 0 && y === 0 && n === 0) html += '<td class="m-q" title="'+tip+'" data-col="'+(idx+1)+'" data-issue="'+t.n+'">?</td>';
+      else if(y > 0) html += '<td class="m-p" title="'+tip+'" data-col="'+(idx+1)+'" data-issue="'+t.n+'">\u25d0</td>';
+      else html += '<td data-col="'+(idx+1)+'"></td>';
+    });
+    html += '</tr>';
+  });
+
+  html += '</tbody></table>';
+  container.innerHTML = html;
+
+  // Matrix cell click handler
+  container.querySelectorAll('td[data-issue]').forEach(td => {
+    td.addEventListener('click', () => window.open(ISSUE_BASE + td.dataset.issue));
+  });
+
+  // Build filter chips
+  buildMatrixFilters();
+}
+
+// ── Detail Overlays ──
+function openDetail(num) {
+  const t = DATA.find(d => d.n === num);
+  if(!t) return;
+  document.getElementById('detail-title').textContent = '#' + t.n + ' ' + t.t;
+  document.getElementById('detail-link').href = ISSUE_BASE + t.n;
+
+  let html = '<thead><tr><th>App</th>';
+  t.h.forEach(h => html += '<th>'+esc(h)+'</th>');
+  html += '</tr></thead><tbody>';
+  t.r.forEach(r => {
+    html += '<tr><td><strong>'+esc(r.a)+'</strong></td>';
+    t.h.forEach(h => {
+      const v = r.c[h] || '';
+      if(v==='y') html += '<td class="cell-y">\u2705</td>';
+      else if(v==='n') html += '<td class="cell-n">\u274c</td>';
+      else if(v==='?') html += '<td class="cell-q">?</td>';
+      else if(v==='p') html += '<td class="cell-p">\u25d0</td>';
+      else html += '<td></td>';
+    });
+    html += '</tr>';
+  });
+  html += '</tbody>';
+  document.getElementById('detail-table').innerHTML = html;
+  document.getElementById('detail-overlay').classList.add('open');
+}
+
+function openAppDetail(name) {
+  const appMap = buildAppMap();
+  const key = name.toLowerCase();
+  const app = appMap[key];
+  if(!app) return;
+
+  document.getElementById('detail-title').textContent = app.name + ' — Tracker Details';
+  document.getElementById('detail-link').href = ISSUE_BASE;
+  document.getElementById('detail-link').textContent = 'Browse all issues \u2192';
+
+  let html = '<thead><tr><th>Tracker</th><th>Status</th></tr></thead><tbody>';
+  app.trackers.forEach(t => {
+    const y = t.cells.filter(c=>c==='y').length;
+    const n = t.cells.filter(c=>c==='n').length;
+    const q = t.cells.filter(c=>c==='?').length;
+    let status = '';
+    if(y > 0 && n === 0 && q === 0) status = '<span class="cell-y">\u2705 Full support</span>';
+    else if(n > 0 && y === 0) status = '<span class="cell-n">\u274c Not supported</span>';
+    else if(y > 0 && n > 0) status = '<span class="cell-p">\u25d0 Partial</span>';
+    else if(q > 0) status = '<span class="cell-q">? Unknown</span>';
+    else status = '<span style="color:var(--text2)">\u2014</span>';
+    html += '<tr><td><a href="'+ISSUE_BASE+t.n+'" target="_blank" style="color:var(--accent);text-decoration:none">#'+t.n+' '+esc(t.title)+'</a></td><td>'+status+'</td></tr>';
+  });
+  html += '</tbody>';
+  document.getElementById('detail-table').innerHTML = html;
+  document.getElementById('detail-overlay').classList.add('open');
+}
+
+function closeDetail() {
+  document.getElementById('detail-overlay').classList.remove('open');
+  document.getElementById('detail-link').textContent = 'View on GitHub \u2192';
+}
+
+document.getElementById('detail-overlay').addEventListener('click', e => {
+  if(e.target.id === 'detail-overlay') closeDetail();
+});
+
+// ── Cross-tab search ──
+function getActiveTab() {
+  const active = document.querySelector('.tab.active');
+  return active ? active.dataset.tab : 'trackers';
+}
+
+function filterTrackers(fl) {
+  if(!fl) return DATA;
+  return DATA.filter(t =>
+    t.t.toLowerCase().includes(fl) || t.l.some(l => l.toLowerCase().includes(fl))
+    || t.r.some(r => r.a.toLowerCase().includes(fl)));
+}
+
+function filterIssues(fl) {
+  let filtered = ISSUES.filter(i => i.cat !== 'Meta');
+  if(activeCategory) filtered = filtered.filter(i => i.cat === activeCategory);
+  if(!fl) return filtered;
+  return filtered.filter(i =>
+    i.t.toLowerCase().includes(fl) ||
+    i.labels.some(l => l.toLowerCase().includes(fl)) ||
+    String(i.n).includes(fl));
+}
+
+function filterApps(fl) {
+  const appMap = buildAppMap();
+  let apps = Object.values(appMap);
+  if(!fl) return apps;
+  return apps.filter(a => a.name.toLowerCase().includes(fl) ||
+    a.trackers.some(t => t.title.toLowerCase().includes(fl)));
+}
+
+function renderCrossTabResults(searchVal) {
+  const fl = (searchVal || '').toLowerCase();
+  const tab = getActiveTab();
+
+  // Clear all cross-tab sections
+  ['cross-trackers', 'cross-apps', 'cross-issues'].forEach(id => {
+    const el = document.getElementById(id);
+    if(el) el.innerHTML = '';
+  });
+
+  if(!fl) return;
+
+  const crossEl = document.getElementById('cross-' + tab);
+  if(!crossEl) return;
+
+  let html = '';
+  const otherTabs = ['trackers', 'apps', 'issues'].filter(t => t !== tab);
+
+  otherTabs.forEach(otherTab => {
+    let count = 0;
+    let sectionHtml = '';
+
+    if(otherTab === 'trackers') {
+      const matches = filterTrackers(fl);
+      count = matches.length;
+      if(count === 0) return;
+      sectionHtml = '<div class="tracker-grid">' + matches.slice(0, 6).map(t => {
+        let y=0,n=0,q=0,p=0;
+        t.r.forEach(r => Object.values(r.c).forEach(v => {
+          if(v==='y') y++; else if(v==='n') n++; else if(v==='?') q++; else if(v==='p') p++;
+        }));
+        const total = y+n+q+p || 1;
+        const labels = t.l.slice(0,4).map(l => {
+          let cls = 'label-tag';
+          if(l.startsWith('nip-')||l.startsWith('nip ')) cls += ' nip';
+          else if(l.startsWith('kind')) cls += ' kind';
+          return '<span class="'+cls+'">'+esc(l)+'</span>';
+        }).join('');
+        const title = esc(t.t.replace(/positive interoperability( tracker)?/gi,'').replace(/tracker/gi,'').trim());
+        return '<div class="tracker-card" onclick="openDetail('+t.n+')">' +
+          '<div class="card-header"><span class="card-title">'+title+'</span>' +
+          '<span class="card-num">#'+t.n+' \u00b7 '+t.r.length+' apps</span></div>' +
+          '<div class="card-labels">'+labels+'</div>' +
+          '<div class="bar-container">' +
+          '<div class="bar-yes" style="width:'+(y/total*100)+'%"></div>' +
+          '<div class="bar-no" style="width:'+(n/total*100)+'%"></div>' +
+          '<div class="bar-unk" style="width:'+(q/total*100)+'%"></div>' +
+          '<div class="bar-other" style="width:'+(p/total*100)+'%"></div>' +
+          '</div>' +
+          '<div class="bar-stats"><span class="g">'+y+' \u2705</span><span class="r">'+n+' \u274c</span><span class="y">'+q+' ?</span></div>' +
+          '</div>';
+      }).join('') + '</div>';
+    } else if(otherTab === 'issues') {
+      const matches = filterIssues(fl);
+      count = matches.length;
+      if(count === 0) return;
+      sectionHtml = '<div class="issue-grid">' + matches.slice(0, 6).map(i => {
+        const tags = i.labels.slice(0,6).map(l => {
+          let cls = 'label-tag';
+          if(l.startsWith('nip-')||l.startsWith('nip ')) cls += ' nip';
+          else if(l.startsWith('kind')) cls += ' kind';
+          return '<span class="'+cls+'">'+esc(l)+'</span>';
+        }).join('');
+        return '<a class="issue-card" href="'+ISSUE_BASE+i.n+'" target="_blank" rel="noopener">' +
+          '<div class="issue-title">'+esc(i.t)+'</div>' +
+          '<div class="issue-meta">' +
+          '<span class="label-tag cat">'+esc(i.cat)+'</span>' +
+          tags +
+          '<span class="issue-num">#'+i.n+'</span>' +
+          '</div></a>';
+      }).join('') + '</div>';
+    } else if(otherTab === 'apps') {
+      const matches = filterApps(fl);
+      count = matches.length;
+      if(count === 0) return;
+      sectionHtml = '<div class="app-grid">' + matches.slice(0, 6).map(a => {
+        const totalY = a.trackers.reduce((s,t) => s+t.cells.filter(c=>c==='y').length, 0);
+        const totalN = a.trackers.reduce((s,t) => s+t.cells.filter(c=>c==='n').length, 0);
+        return '<div class="app-card" data-app="'+esc(a.name)+'">' +
+          '<div class="app-name">'+esc(a.name)+'</div>' +
+          '<div class="app-meta">'+a.trackers.length+' trackers \u00b7 '+
+          '<span style="color:var(--green)">'+totalY+'\u2705</span> '+
+          '<span style="color:var(--red)">'+totalN+'\u274c</span></div>' +
+          '</div>';
+      }).join('') + '</div>';
+    }
+
+    const tabLabel = otherTab.charAt(0).toUpperCase() + otherTab.slice(1);
+    html += '<div class="cross-tab-section">' +
+      '<div class="cross-tab-header" onclick="switchToTab(\x27'+otherTab+'\x27)">' +
+      'Also in '+tabLabel+' <span class="cross-tab-count">'+count+'</span> \u2192</div>' +
+      sectionHtml + '</div>';
+  });
+
+  crossEl.innerHTML = html;
+}
+
+function switchToTab(tab) {
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+  document.querySelector('.tab[data-tab="'+tab+'"]').classList.add('active');
+  document.getElementById('p-'+tab).classList.add('active');
+  const val = document.getElementById('search').value;
+  renderCrossTabResults(val);
+}
+
+// ── Search ──
+let searchTimeout;
+document.getElementById('search').addEventListener('input', e => {
+  clearTimeout(searchTimeout);
+  searchTimeout = setTimeout(() => {
+    const val = e.target.value;
+    renderTrackers(val);
+    renderApps(val);
+    renderIssues(val);
+    renderCrossTabResults(val);
+  }, 200);
+});
+
+// ── Keyboard ──
+document.addEventListener('keydown', e => {
+  if(e.key === 'Escape') closeDetail();
+});
+
+// ── Review Queue (side drawer) ──
+function renderReviewQueue() {
+  const fab = document.getElementById('review-fab');
+  const badge = document.getElementById('fab-badge');
+  const body = document.getElementById('review-drawer-body');
+  if(!REVIEW_QUEUE.length) return;
+  fab.classList.remove('hidden');
+  badge.textContent = REVIEW_QUEUE.length;
+  body.innerHTML = REVIEW_QUEUE.map(r =>
+    '<div class="review-item">' +
+    '<div class="ri-top"><a class="ri-issue" href="'+ISSUE_BASE+r.issue+'" target="_blank">#'+r.issue+'</a>' +
+    '<span class="ri-app">'+esc(r.app)+'</span></div>' +
+    '<div class="ri-evidence">'+esc(r.evidence)+'</div>' +
+    '<div class="ri-action">'+esc(r.action)+'</div>' +
+    '</div>'
+  ).join('');
+}
+function openReviewDrawer() {
+  document.getElementById('review-drawer').classList.add('open');
+  document.getElementById('review-scrim').classList.add('open');
+}
+function closeReviewDrawer() {
+  document.getElementById('review-drawer').classList.remove('open');
+  document.getElementById('review-scrim').classList.remove('open');
+}
+
+// ── Init ──
+renderReviewQueue();
+renderTrackers();
+renderApps();
+renderIssueChips();
+renderIssues();
+renderMatrix();
+</script>
+</body>
+</html>

@@ -304,7 +304,7 @@ def process_issues(issues):
 
 # ── HTML Generation ───────────────────────────────────────────────────────────
 
-def render_dashboard(trackers, non_trackers):
+def render_dashboard(trackers, non_trackers, review_queue=None):
     """Generate the full self-contained HTML dashboard."""
     build_time = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
 
@@ -317,6 +317,7 @@ def render_dashboard(trackers, non_trackers):
     data_json = json.dumps(trackers, separators=(',', ':'))
     issues_json = json.dumps(non_trackers, separators=(',', ':'))
     cat_counts_json = json.dumps(cat_counts, separators=(',', ':'))
+    review_json = json.dumps(review_queue or [], separators=(',', ':'))
 
     return f'''<!DOCTYPE html>
 <html lang="en">
@@ -505,6 +506,42 @@ def render_dashboard(trackers, non_trackers):
 
   .empty-state {{ text-align: center; padding: 3rem; color: var(--text2); }}
 
+  /* Review queue — floating side drawer */
+  .review-fab {{ position: fixed; bottom: 1.5rem; right: 1.5rem; z-index: 90;
+    width: 40px; height: 40px; border-radius: 10px; border: 1px solid var(--yellow);
+    background: var(--surface); color: var(--yellow); font-size: 0.85rem; cursor: pointer;
+    display: flex; align-items: center; justify-content: center; transition: all 0.2s;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.4); }}
+  .review-fab:hover {{ background: var(--surface2); transform: scale(1.05); }}
+  .review-fab .fab-badge {{ position: absolute; top: -4px; right: -4px; background: var(--yellow);
+    color: var(--bg); font-size: 0.6rem; font-weight: 700; width: 16px; height: 16px;
+    border-radius: 50%; display: flex; align-items: center; justify-content: center; }}
+  .review-fab.hidden {{ display: none; }}
+
+  .review-drawer {{ position: fixed; top: 0; right: -360px; width: 350px; height: 100vh;
+    z-index: 200; background: var(--surface); border-left: 1px solid var(--border);
+    box-shadow: -4px 0 20px rgba(0,0,0,0.5); transition: right 0.25s ease;
+    display: flex; flex-direction: column; }}
+  .review-drawer.open {{ right: 0; }}
+  .review-drawer-header {{ display: flex; justify-content: space-between; align-items: center;
+    padding: 1rem 1.25rem; border-bottom: 1px solid var(--border); flex-shrink: 0; }}
+  .review-drawer-header .rd-title {{ font-weight: 600; font-size: 0.9rem; color: var(--yellow); }}
+  .review-drawer-header .rd-close {{ background: none; border: none; color: var(--text2);
+    font-size: 1.3rem; cursor: pointer; padding: 0 0.25rem; }}
+  .review-drawer-header .rd-close:hover {{ color: var(--text); }}
+  .review-drawer-body {{ flex: 1; overflow-y: auto; padding: 0.75rem 1.25rem; }}
+  .review-item {{ padding: 0.75rem 0; border-bottom: 1px solid var(--border); }}
+  .review-item:last-child {{ border-bottom: none; }}
+  .review-item .ri-top {{ display: flex; gap: 0.5rem; align-items: baseline; margin-bottom: 0.3rem; }}
+  .review-item .ri-issue {{ color: var(--accent); text-decoration: none; font-weight: 600; font-size: 0.8rem; }}
+  .review-item .ri-issue:hover {{ text-decoration: underline; }}
+  .review-item .ri-app {{ color: var(--text); font-weight: 500; font-size: 0.8rem; }}
+  .review-item .ri-evidence {{ color: var(--text2); font-size: 0.75rem; margin-bottom: 0.3rem; }}
+  .review-item .ri-action {{ color: var(--yellow); font-size: 0.75rem; line-height: 1.4; }}
+  .review-scrim {{ display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.3);
+    z-index: 199; }}
+  .review-scrim.open {{ display: block; }}
+
   @media (max-width: 600px) {{
     .tracker-grid, .app-grid, .issue-grid {{ grid-template-columns: 1fr; }}
     .stats {{ gap: 0.5rem; }}
@@ -571,10 +608,23 @@ def render_dashboard(trackers, non_trackers):
   </div>
 </div>
 
+<button class="review-fab hidden" id="review-fab" onclick="openReviewDrawer()" title="Review Queue">
+  &#x270E;<span class="fab-badge" id="fab-badge"></span>
+</button>
+<div class="review-scrim" id="review-scrim" onclick="closeReviewDrawer()"></div>
+<div class="review-drawer" id="review-drawer">
+  <div class="review-drawer-header">
+    <span class="rd-title">Review Queue</span>
+    <button class="rd-close" onclick="closeReviewDrawer()">&times;</button>
+  </div>
+  <div class="review-drawer-body" id="review-drawer-body"></div>
+</div>
+
 <script>
 const DATA = {data_json};
 const ISSUES = {issues_json};
 const CAT_COUNTS = {cat_counts_json};
+const REVIEW_QUEUE = {review_json};
 const ISSUE_BASE = "{ISSUE_URL_BASE}";
 
 // ── Stats ──
@@ -719,8 +769,8 @@ document.querySelectorAll('.sort-btn').forEach(btn => {{
   }});
 }});
 
-// App card click delegation
-document.getElementById('app-grid').addEventListener('click', e => {{
+// App card click delegation (handles app-grid and cross-tab results)
+document.querySelector('.container').addEventListener('click', e => {{
   const card = e.target.closest('.app-card');
   if(card && card.dataset.app) openAppDetail(card.dataset.app);
 }});
@@ -1172,7 +1222,34 @@ document.addEventListener('keydown', e => {{
   if(e.key === 'Escape') closeDetail();
 }});
 
+// ── Review Queue (side drawer) ──
+function renderReviewQueue() {{
+  const fab = document.getElementById('review-fab');
+  const badge = document.getElementById('fab-badge');
+  const body = document.getElementById('review-drawer-body');
+  if(!REVIEW_QUEUE.length) return;
+  fab.classList.remove('hidden');
+  badge.textContent = REVIEW_QUEUE.length;
+  body.innerHTML = REVIEW_QUEUE.map(r =>
+    '<div class="review-item">' +
+    '<div class="ri-top"><a class="ri-issue" href="'+ISSUE_BASE+r.issue+'" target="_blank">#'+r.issue+'</a>' +
+    '<span class="ri-app">'+esc(r.app)+'</span></div>' +
+    '<div class="ri-evidence">'+esc(r.evidence)+'</div>' +
+    '<div class="ri-action">'+esc(r.action)+'</div>' +
+    '</div>'
+  ).join('');
+}}
+function openReviewDrawer() {{
+  document.getElementById('review-drawer').classList.add('open');
+  document.getElementById('review-scrim').classList.add('open');
+}}
+function closeReviewDrawer() {{
+  document.getElementById('review-drawer').classList.remove('open');
+  document.getElementById('review-scrim').classList.remove('open');
+}}
+
 // ── Init ──
+renderReviewQueue();
 renderTrackers();
 renderApps();
 renderIssueChips();
@@ -1193,10 +1270,22 @@ def write_output(html):
     print("Wrote _site/index.html")
 
 
+def load_review_queue():
+    """Load the review queue JSON file if it exists."""
+    queue_path = os.path.join(os.path.dirname(__file__), "review_queue.json")
+    if os.path.exists(queue_path):
+        with open(queue_path, encoding="utf-8") as f:
+            items = json.load(f)
+        print(f"Loaded {len(items)} review queue items")
+        return items
+    return []
+
+
 def main():
     issues = fetch_issues()
     trackers, non_trackers = process_issues(issues)
-    html = render_dashboard(trackers, non_trackers)
+    review_queue = load_review_queue()
+    html = render_dashboard(trackers, non_trackers, review_queue)
     write_output(html)
     print("Done!")
 

@@ -1,0 +1,42 @@
+[
+  {
+    "issue": 237,
+    "title": "NIP-27 Text Note References",
+    "app": "nostur",
+    "proposed_status": "?",
+    "evidence": "NRTextParser.swift, Mentions.swift — code exists but not verified in-app",
+    "action": "Open nostur, write a note with nostr:npub mention, verify it renders as a clickable profile link",
+    "source": "code-review",
+    "date_added": "2026-03-18"
+  },
+  {
+    "issue": 247,
+    "title": "NIP-36 Sensitive Content",
+    "app": "nostur",
+    "proposed_status": "?",
+    "evidence": "isNSFW property in codebase",
+    "action": "Post a note with content-warning tag, verify nostur blurs/hides it behind a click-to-reveal",
+    "source": "code-review",
+    "date_added": "2026-03-18"
+  },
+  {
+    "issue": 135,
+    "title": "NIP-50 Search",
+    "app": "nostur",
+    "proposed_status": "?",
+    "evidence": "Unknown if NIP-50 relay search or local-only search",
+    "action": "Try searching in nostur — does it hit NIP-50 relays or only search local cache?",
+    "source": "code-review",
+    "date_added": "2026-03-18"
+  },
+  {
+    "issue": 135,
+    "title": "NIP-50 Search",
+    "app": "jumble",
+    "proposed_status": "verify",
+    "evidence": "SearchPage + SEARCHABLE_RELAY_URLS in code — added to tracker as Tier 1 but should confirm live",
+    "action": "Open jumble.social, try searching for a term, confirm search results appear from NIP-50 relays",
+    "source": "code-review",
+    "date_added": "2026-03-18"
+  }
+]
