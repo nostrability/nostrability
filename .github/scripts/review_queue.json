@@ -38,5 +38,25 @@
     "action": "Open jumble.social, try searching for a term, confirm search results appear from NIP-50 relays",
     "source": "code-review",
     "date_added": "2026-03-18"
+  },
+  {
+    "issue": 235,
+    "title": "NIP-38 User Statuses",
+    "app": "primal,snort",
+    "proposed_status": "duplicate",
+    "evidence": "Primal appears at rows 19 and 24 with identical data; Snort appears at rows 17 (✅/✅/✅) and 25 (✅/empty/empty) with conflicting Music/Custom Status columns",
+    "action": "Reconcile duplicate Primal rows (keep one), resolve Snort data conflict — does Snort support Music Status (✅) or not (empty)?",
+    "source": "formatting-audit",
+    "date_added": "2026-03-19"
+  },
+  {
+    "issue": 69,
+    "title": "Outbox Tracker",
+    "app": "primal",
+    "proposed_status": "duplicate",
+    "evidence": "Primal appears at row 39 (?/?/?) and row 51 (✅/✅/na-gro audit) with conflicting data",
+    "action": "Reconcile duplicate Primal rows — remove the stale ?/?/? entry (row 39) or merge na-gro audit findings into it",
+    "source": "formatting-audit",
+    "date_added": "2026-03-19"
   }
 ]
