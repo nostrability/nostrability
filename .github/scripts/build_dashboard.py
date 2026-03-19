@@ -91,6 +91,16 @@ KNOWN_RELAYS = {
     "nostr-rs-relay", "relay.nostr.watch", "relaypag.es", "monitorlizard.nostr1.com",
 }
 
+KNOWN_SDKS = {
+    "ndk", "ndk (sdk)", "rust-nostr", "go-nostr", "nostr-tools", "applesauce",
+    "applesauce sdk", "welshman", "nak", "nostril", "nostrdb", "snstr",
+    "purplebase", "rx-nostr", "nostrify", "nostr-ruby", "mdk", "noscrypt",
+    "vector sdk", "nostr-dart", "marmot-ts", "whitenoise-rs", "quartz",
+    "nostrphp", "dart ndk", "ndk-wallet", "ndk-mobile",
+    "nostr mcp server", "bugstr", "rely", "nonboard",
+    "nostr signer capacitor plugin", "aedile",
+}
+
 # NIPs with the `relay` tag (PR #2173) — these require/suggest relay implementation
 RELAY_TAGGED_NIPS = {1, 4, 9, 11, 13, 17, 29, 40, 42, 43, 45, 50, 59, 62, 66, 70, 77}
 
@@ -286,8 +296,10 @@ def _detect_section_type(lines, table_line_idx, first_col_header):
     fc = first_col_header.lower().strip()
     if fc == "relay":
         return "r"
+    if fc in ("library/sdk",):
+        return "s"
     if fc in ("client", "app", "application", "signers", "web apps",
-              "app/tool", "library/sdk"):
+              "app/tool"):
         return "c"
 
     # For ambiguous first-col (empty, "relay/app", "implementation", "tool"),
@@ -310,12 +322,11 @@ def _detect_section_type(lines, table_line_idx, first_col_header):
 
 
 def _classify_row_type(name, table_type):
-    """Classify a row as relay ("r") or client ("c").
-
-    If table_type is known ("r"/"c"), use it.
-    Otherwise check KNOWN_RELAYS. Default to "c".
-    """
-    if table_type in ("r", "c"):
+    """Classify a row as relay ("r"), SDK ("s"), or client ("c")."""
+    # SDKs override client tables (they appear in "app" tables)
+    if name.lower().strip() in KNOWN_SDKS:
+        return "s"
+    if table_type in ("r", "c", "s"):
         return table_type
     if name.lower().strip() in KNOWN_RELAYS:
         return "r"
@@ -480,6 +491,9 @@ KNOWN_ALIASES = {
     "notedeck": "Notedeck", "jumble": "Jumble", "ditto": "Ditto",
     "shopstr": "ShopStr", "lume": "Lume", "flotilla": "Flotilla",
     "fountain": "Fountain",
+    "ndk": "NDK", "rust-nostr": "rust-nostr", "applesauce": "Applesauce",
+    "applesauce sdk": "Applesauce", "nak": "nak", "go-nostr": "go-nostr",
+    "nostr-tools": "nostr-tools", "snstr": "SNSTR",
 }
 
 
@@ -840,6 +854,7 @@ def render_dashboard(trackers, non_trackers, review_queue=None,
   .entity-badge {{ display: inline-block; font-size: 0.65rem; padding: 0.1rem 0.4rem; border-radius: 999px;
     font-weight: 600; letter-spacing: 0.03em; vertical-align: middle; margin-left: 0.3rem; }}
   .entity-badge.relay {{ background: rgba(0,188,212,0.15); color: #00bcd4; }}
+  .entity-badge.sdk {{ background: rgba(240,136,62,0.15); color: #f0883e; }}
   .stat.cyan .num {{ color: #00bcd4; }}
   tr.type-divider td {{ background: rgba(0,188,212,0.08); font-size: 0.75rem; color: #00bcd4;
     text-transform: uppercase; letter-spacing: 0.08em; padding: 0.6rem 0.75rem; font-weight: 700;
@@ -1028,11 +1043,14 @@ DATA.forEach(t => t.r.forEach(r => Object.values(r.c).forEach(v => {{
 }})));
 const clientSet = new Set();
 const relaySet = new Set();
+const sdkSet = new Set();
 DATA.forEach(t => t.r.forEach(r => {{
   const key = r.a.toLowerCase();
-  if(r.tp === 'r') relaySet.add(key); else clientSet.add(key);
+  if(r.tp === 'r') relaySet.add(key);
+  else if(r.tp === 's') sdkSet.add(key);
+  else clientSet.add(key);
 }}));
-const appSet = new Set([...clientSet, ...relaySet]);
+const appSet = new Set([...clientSet, ...relaySet, ...sdkSet]);
 
 // Count unique NIPs and kinds across trackers
 const nipSet = new Set();
@@ -1054,6 +1072,9 @@ let statsHtml =
   '<div class="stat purple"><div class="num">'+clientSet.size+'</div><div class="label">Clients</div></div>';
 if(relaySet.size > 0) {{
   statsHtml += '<div class="stat cyan"><div class="num">'+relaySet.size+'</div><div class="label">Relays</div></div>';
+}}
+if(sdkSet.size > 0) {{
+  statsHtml += '<div class="stat"><div class="num" style="color:#f0883e">'+sdkSet.size+'</div><div class="label">SDKs</div></div>';
 }}
 statsHtml +=
   '<div class="stat green"><div class="num">'+sYes+'</div><div class="label">Verified</div></div>' +
@@ -1145,9 +1166,14 @@ function renderTrackers(filter) {{
     const total = y+n+q+p || 1;
     const labels = prioritizeLabels(t.l, 5).map(l => labelTag(l)).join('');
     const title = esc(t.t.replace(/positive interoperability( tracker)?/gi,'').replace(/tracker/gi,'').trim());
-    const nC = t.r.filter(r => r.tp !== 'r').length;
+    const nC = t.r.filter(r => r.tp === 'c').length;
+    const nS = t.r.filter(r => r.tp === 's').length;
     const nR = t.r.filter(r => r.tp === 'r').length;
-    const countLabel = nR > 0 ? nC+' apps, '+nR+' relays' : t.r.length+' apps';
+    let countParts = [];
+    if(nC > 0) countParts.push(nC + ' apps');
+    if(nS > 0) countParts.push(nS + ' SDKs');
+    if(nR > 0) countParts.push(nR + ' relays');
+    const countLabel = countParts.join(', ') || t.r.length + ' entries';
     const rnBadge = t.rn ? '<span class="relay-nip-badge">relay NIP</span>' : '';
     const rnGap = (t.rn && nR === 0 && t.r.length > 0) ? '<span class="relay-gap">0 relay rows</span>' : '';
     return '<div class="tracker-card" onclick="openDetail('+t.n+')">' +
@@ -1178,18 +1204,21 @@ function buildAppMap() {{
   const appMap = {{}};
   DATA.forEach(t => t.r.forEach(r => {{
     const key = r.a.toLowerCase();
-    if(!appMap[key]) appMap[key] = {{name: r.a, trackers: [], relayVotes: 0, clientVotes: 0, urls: []}};
+    if(!appMap[key]) appMap[key] = {{name: r.a, trackers: [], relayVotes: 0, clientVotes: 0, sdkVotes: 0, urls: []}};
     const vals = Object.values(r.c);
     appMap[key].trackers.push({{
       n: t.n, title: t.t.replace(/positive interoperability( tracker)?/gi,'').replace(/tracker/gi,'').trim(),
       cells: vals
     }});
-    if(r.tp === 'r') appMap[key].relayVotes++; else appMap[key].clientVotes++;
+    if(r.tp === 'r') appMap[key].relayVotes++;
+    else if(r.tp === 's') appMap[key].sdkVotes++;
+    else appMap[key].clientVotes++;
     if(r.u) appMap[key].urls.push(r.u);
   }}));
   // Determine final type, attach stars/platform/url per entity
   Object.values(appMap).forEach(a => {{
-    a.isRelay = a.relayVotes > a.clientVotes;
+    a.isRelay = a.relayVotes > a.clientVotes && a.relayVotes > (a.sdkVotes||0);
+    a.isSdk = (a.sdkVotes||0) > a.clientVotes && (a.sdkVotes||0) > a.relayVotes;
     const key = a.name.toLowerCase();
     a.stars = APP_STARS[key] || 0;
     a.platforms = APP_PLATFORMS[key] || [];
@@ -1205,10 +1234,12 @@ function renderEntityChips() {{
   const allCount = appSet.size;
   const cCount = clientSet.size;
   const rCount = relaySet.size;
-  if(rCount === 0) {{ chips.innerHTML = ''; return; }}
+  const sCount = sdkSet.size;
+  if(rCount === 0 && sCount === 0) {{ chips.innerHTML = ''; return; }}
   chips.innerHTML =
     '<span class="chip'+(activeEntityFilter===null?' active':'')+'" data-entity="all">All <span class="chip-count">'+allCount+'</span></span>' +
     '<span class="chip'+(activeEntityFilter==='c'?' active':'')+'" data-entity="c">Clients <span class="chip-count">'+cCount+'</span></span>' +
+    (sCount > 0 ? '<span class="chip'+(activeEntityFilter==='s'?' active':'')+'" data-entity="s">SDKs <span class="chip-count">'+sCount+'</span></span>' : '') +
     '<span class="chip'+(activeEntityFilter==='r'?' active':'')+'" data-entity="r">Relays <span class="chip-count">'+rCount+'</span></span>';
   chips.querySelectorAll('.chip').forEach(chip => {{
     chip.addEventListener('click', () => {{
@@ -1255,7 +1286,7 @@ function renderApps(filter) {{
   let apps = Object.values(appMap);
   if(fl) apps = apps.filter(a => a.name.toLowerCase().includes(fl) ||
     a.trackers.some(t => t.title.toLowerCase().includes(fl)));
-  if(activeEntityFilter) apps = apps.filter(a => activeEntityFilter === 'r' ? a.isRelay : !a.isRelay);
+  if(activeEntityFilter) apps = apps.filter(a => activeEntityFilter === 'r' ? a.isRelay : activeEntityFilter === 's' ? a.isSdk : (!a.isRelay && !a.isSdk));
   if(activePlatformFilter) apps = apps.filter(a => (a.platforms||[]).includes(activePlatformFilter));
 
   if(appSort === 'trackers') apps.sort((a,b) => b.trackers.length - a.trackers.length);
@@ -1271,7 +1302,8 @@ function renderApps(filter) {{
     const totalY = a.trackers.reduce((s,t) => s+t.cells.filter(c=>c==='y').length, 0);
     const totalN = a.trackers.reduce((s,t) => s+t.cells.filter(c=>c==='n').length, 0);
     const totalQ = a.trackers.reduce((s,t) => s+t.cells.filter(c=>c==='?').length, 0);
-    const relayBadge = a.isRelay ? ' <span class="entity-badge relay">relay</span>' : '';
+    const entityBadge = a.isRelay ? ' <span class="entity-badge relay">relay</span>'
+                      : a.isSdk ? ' <span class="entity-badge sdk">sdk</span>' : '';
     const starsHtml = a.stars > 0 ? '<span class="app-stars">\\u2B50 '+fmtStars(a.stars)+'</span>' : '';
     const platHtml = (a.platforms||[]).map(p => '<span class="platform-badge">'+esc(p)+'</span>').join('');
     const repoHtml = a.url ? '<a class="app-repo" href="'+esc(a.url)+'" target="_blank" rel="noopener" onclick="event.stopPropagation()">'+esc(a.url.replace(/^https?:\\/\\//,'').replace(/\\/$/,''))+'</a>' : '';
@@ -1285,7 +1317,7 @@ function renderApps(filter) {{
     }}).join('');
 
     return '<div class="app-card" data-app="'+esc(a.name)+'">' +
-      '<div class="app-name">'+esc(a.name)+relayBadge+starsHtml+platHtml+'</div>' +
+      '<div class="app-name">'+esc(a.name)+entityBadge+starsHtml+platHtml+'</div>' +
       (repoHtml ? '<div style="margin-bottom:0.3rem">'+repoHtml+'</div>' : '') +
       '<div class="app-meta">'+a.trackers.length+' trackers \\u00b7 '+
       '<span style="color:var(--green)">'+totalY+'\\u2705</span> '+
@@ -1570,7 +1602,8 @@ function openDetail(num) {{
   document.getElementById('detail-link').href = ISSUE_BASE + t.n;
   document.getElementById('detail-link').textContent = 'View on GitHub \\u2192';
 
-  const clients = t.r.filter(r => r.tp !== 'r');
+  const clients = t.r.filter(r => r.tp === 'c');
+  const sdks = t.r.filter(r => r.tp === 's');
   const relays = t.r.filter(r => r.tp === 'r');
   const colSpan = t.h.length + 1;
 
@@ -1580,7 +1613,8 @@ function openDetail(num) {{
 
   function renderDetailRows(rows) {{
     rows.forEach(r => {{
-      const rBadge = r.tp === 'r' ? ' <span class="entity-badge relay">relay</span>' : '';
+      const rBadge = r.tp === 'r' ? ' <span class="entity-badge relay">relay</span>'
+                   : r.tp === 's' ? ' <span class="entity-badge sdk">sdk</span>' : '';
       html += '<tr><td><strong>'+esc(r.a)+'</strong>'+rBadge+'</td>';
       t.h.forEach(h => {{
         const v = r.c[h] || '';
@@ -1595,6 +1629,10 @@ function openDetail(num) {{
   }}
 
   renderDetailRows(clients);
+  if(sdks.length > 0) {{
+    html += '<tr class="type-divider" style="border-top-color:#f0883e;color:#f0883e"><td colspan="'+colSpan+'">SDKs / Libraries</td></tr>';
+    renderDetailRows(sdks);
+  }}
   if(relays.length > 0) {{
     html += '<tr class="type-divider"><td colspan="'+colSpan+'">Relays</td></tr>';
     renderDetailRows(relays);
@@ -1610,7 +1648,7 @@ function openAppDetail(name) {{
   const app = appMap[key];
   if(!app) return;
 
-  const appTypeSuffix = app.isRelay ? ' (Relay)' : '';
+  const appTypeSuffix = app.isRelay ? ' (Relay)' : app.isSdk ? ' (SDK)' : '';
   const starsSuffix = app.stars > 0 ? ' \\u2B50 ' + fmtStars(app.stars) : '';
   document.getElementById('detail-title').textContent = app.name + appTypeSuffix + starsSuffix + ' — Tracker Details';
   const repoLinkEl = document.getElementById('detail-repo-link');
@@ -1752,9 +1790,14 @@ function renderCrossTabResults(searchVal) {{
         const total = y+n+q+p || 1;
         const labels = prioritizeLabels(t.l, 5).map(l => labelTag(l)).join('');
         const title = esc(t.t.replace(/positive interoperability( tracker)?/gi,'').replace(/tracker/gi,'').trim());
-        const xnC = t.r.filter(r => r.tp !== 'r').length;
+        const xnC = t.r.filter(r => r.tp === 'c').length;
+        const xnS = t.r.filter(r => r.tp === 's').length;
         const xnR = t.r.filter(r => r.tp === 'r').length;
-        const xCountLabel = xnR > 0 ? xnC+' apps, '+xnR+' relays' : t.r.length+' apps';
+        let xCountParts = [];
+        if(xnC > 0) xCountParts.push(xnC + ' apps');
+        if(xnS > 0) xCountParts.push(xnS + ' SDKs');
+        if(xnR > 0) xCountParts.push(xnR + ' relays');
+        const xCountLabel = xCountParts.join(', ') || t.r.length + ' entries';
         const xRnBadge = t.rn ? '<span class="relay-nip-badge">relay NIP</span>' : '';
         return '<div class="tracker-card" onclick="openDetail('+t.n+')">' +
           '<div class="card-header"><span class="card-title">'+title+xRnBadge+'</span>' +
@@ -1790,7 +1833,8 @@ function renderCrossTabResults(searchVal) {{
       sectionHtml = '<div class="app-grid">' + matches.slice(0, 6).map(a => {{
         const totalY = a.trackers.reduce((s,t) => s+t.cells.filter(c=>c==='y').length, 0);
         const totalN = a.trackers.reduce((s,t) => s+t.cells.filter(c=>c==='n').length, 0);
-        const rBdg = a.isRelay ? ' <span class="entity-badge relay">relay</span>' : '';
+        const rBdg = a.isRelay ? ' <span class="entity-badge relay">relay</span>'
+                   : a.isSdk ? ' <span class="entity-badge sdk">sdk</span>' : '';
         return '<div class="app-card" data-app="'+esc(a.name)+'">' +
           '<div class="app-name">'+esc(a.name)+rBdg+'</div>' +
           '<div class="app-meta">'+a.trackers.length+' trackers \\u00b7 '+
