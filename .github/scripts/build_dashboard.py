@@ -860,7 +860,7 @@ function labelTag(l) {{
   else if(isKind) cls += ' kind';
   const inner = esc(l);
   if(isNip) {{
-    return '<span class="'+cls+'" style="cursor:pointer" onclick="event.stopPropagation();document.getElementById(\'search\').value=\''+esc(l)+'\';renderTrackers(\''+esc(l)+'\');renderApps(\''+esc(l)+'\');renderIssues(\''+esc(l)+'\');renderCrossTabResults(\''+esc(l)+'\');switchTab(\'trackers\');">'+inner+'</span>';
+    return '<span class="'+cls+'" style="cursor:pointer" onclick="event.stopPropagation();document.getElementById(\'search\').value=\''+esc(l)+'\';renderTrackers(\''+esc(l)+'\');renderApps(\''+esc(l)+'\');renderIssues(\''+esc(l)+'\');renderCrossTabResults(\''+esc(l)+'\');switchToTab(\'trackers\');">'+inner+'</span>';
   }}
   return '<span class="'+cls+'">'+inner+'</span>';
 }}
