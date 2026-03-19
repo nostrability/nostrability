@@ -70,10 +70,78 @@ def strip_md_link(text):
     """Extract display text from markdown link: [Text](url) -> Text."""
     m = re.match(r'\[([^\]]+)\]\([^)]*\)', text.strip())
     if m:
-        return m.group(1).strip()
+        text = m.group(1).strip()
     # Also handle bold: **text** -> text
     text = re.sub(r'\*\*([^*]+)\*\*', r'\1', text)
     return text.strip()
+
+
+KNOWN_RELAYS = {
+    "strfry", "khatru", "nostr-rs-relay", "nostream", "chorus", "netstr",
+    "nosrelay", "immortal", "snowflare", "glienicke", "nostr-relay-server",
+    "grain", "noteguard", "citrine", "nostr-relay-nestjs", "relay29",
+    "wot-relay", "haven", "satellite.earth", "conductor", "mattn-nostr-relay",
+}
+
+ENTITY_COL_NAMES = {
+    "app", "application", "relay", "relay/app", "client", "app / library",
+    "app/tool", "implementation", "tool", "application/service", "signers",
+    "web apps", "library/sdk",
+}
+
+
+def _normalize_col_header(raw):
+    """Strip markdown bold/links from a header cell for matching."""
+    h = re.sub(r'\*\*([^*]+)\*\*', r'\1', raw).strip()
+    m = re.match(r'\[([^\]]+)\]', h)
+    if m:
+        h = m.group(1)
+    return h.strip()
+
+
+def _detect_section_type(lines, table_line_idx, first_col_header):
+    """Determine entity type from first-col header and nearby ## heading.
+
+    Returns "r" for relay, "c" for client, or None if ambiguous.
+    """
+    # First-col header is the strongest signal
+    fc = first_col_header.lower().strip()
+    if fc == "relay":
+        return "r"
+    if fc in ("client", "app", "application", "signers", "web apps",
+              "app/tool", "library/sdk"):
+        return "c"
+
+    # For ambiguous first-col (empty, "relay/app", "implementation", "tool"),
+    # scan backward for a ## heading
+    start = max(0, table_line_idx - 10)
+    for back in range(table_line_idx - 1, start - 1, -1):
+        stripped = lines[back].strip()
+        if stripped.startswith('#'):
+            low = stripped.lower()
+            # Only classify as relay when heading clearly means relay entities
+            # (not "relay hint" or "relay URL" etc.)
+            if re.search(r'\brelay\s*(implementation|software|support)\b', low):
+                return "r"
+            if re.search(r'\brelays\b', low):
+                return "r"
+            if any(w in low for w in ('client', 'sdk', 'app', 'signer')):
+                return "c"
+            return None
+    return None
+
+
+def _classify_row_type(name, table_type):
+    """Classify a row as relay ("r") or client ("c").
+
+    If table_type is known ("r"/"c"), use it.
+    Otherwise check KNOWN_RELAYS. Default to "c".
+    """
+    if table_type in ("r", "c"):
+        return table_type
+    if name.lower().strip() in KNOWN_RELAYS:
+        return "r"
+    return "c"
 
 
 def parse_tracker_table(body, issue_number):
@@ -146,15 +214,75 @@ def parse_tracker_table(body, issue_number):
                     j += 1
 
                 if rows:
-                    tables.append({"headers": header_cells, "rows": rows})
+                    tables.append({
+                        "headers": header_cells,
+                        "rows": rows,
+                        "header_line_idx": i - 1,
+                    })
         i += 1
 
     if not tables:
         return None
 
-    # Use the first (usually only) table
-    t = tables[0]
-    return t["headers"], t["rows"]
+    # Filter to entity tables only (first-col header matches ENTITY_COL_NAMES)
+    entity_tables = []
+    for t in tables:
+        first_col = _normalize_col_header(t["headers"][0]).lower()
+        if first_col in ENTITY_COL_NAMES or first_col == "":
+            entity_tables.append(t)
+
+    # If no entity tables matched, fall back to first table
+    if not entity_tables:
+        entity_tables = [tables[0]]
+
+    # Use first entity table's headers as canonical
+    canonical = entity_tables[0]
+    canon_headers = canonical["headers"]
+
+    # Tag rows in canonical table
+    canon_first_col = _normalize_col_header(canonical["headers"][0])
+    section_type = _detect_section_type(lines, canonical["header_line_idx"], canon_first_col)
+    for row in canonical["rows"]:
+        row["tp"] = _classify_row_type(row["a"], section_type)
+
+    all_rows = list(canonical["rows"])
+
+    # Merge additional entity tables
+    for t in entity_tables[1:]:
+        t_first_col = _normalize_col_header(t["headers"][0])
+        t_section = _detect_section_type(lines, t["header_line_idx"], t_first_col)
+        # Build column-name mapping from this table's headers to canonical
+        col_map = {}  # index in t -> header name in canonical (or None)
+        for idx, h in enumerate(t["headers"]):
+            if idx == 0:
+                continue  # entity name column
+            h_low = h.lower().strip()
+            for ch in canon_headers:
+                if ch.lower().strip() == h_low:
+                    col_map[idx] = ch
+                    break
+
+        for row in t["rows"]:
+            # Remap cells to canonical headers
+            new_cells = {}
+            for ch in canon_headers[1:]:
+                new_cells[ch] = ""
+            # Fill matched columns from this table's row
+            t_headers = t["headers"]
+            for idx, h in enumerate(t_headers):
+                if idx == 0:
+                    continue
+                if idx in col_map:
+                    # Re-parse the original cell value
+                    new_cells[col_map[idx]] = row["c"].get(h, "")
+            new_row = {
+                "a": row["a"],
+                "c": new_cells,
+                "tp": _classify_row_type(row["a"], t_section),
+            }
+            all_rows.append(new_row)
+
+    return canon_headers, all_rows
 
 
 # ── App Name Normalization ────────────────────────────────────────────────────
@@ -395,7 +523,8 @@ def render_dashboard(trackers, non_trackers, review_queue=None):
   .tracker-card .card-labels {{ display: flex; gap: 0.3rem; flex-wrap: wrap; margin-bottom: 0.75rem; }}
   .label-tag {{ font-size: 0.7rem; padding: 0.15rem 0.5rem; border-radius: 999px;
     background: var(--surface2); color: var(--text2); border: 1px solid var(--border); }}
-  .label-tag.nip {{ border-color: var(--accent); color: var(--accent); }}
+  .label-tag.nip {{ border-color: var(--accent); color: var(--accent); text-decoration: none; }}
+  a.label-tag.nip:hover {{ background: rgba(88,166,255,0.15); }}
   .label-tag.kind {{ border-color: var(--purple); color: var(--purple); }}
   .label-tag.app {{ border-color: var(--green); color: var(--green); }}
   .label-tag.cat {{ border-color: var(--yellow); color: var(--yellow); }}
@@ -485,6 +614,15 @@ def render_dashboard(trackers, non_trackers, review_queue=None):
   .m-n {{ background: rgba(248,81,73,0.15); }}
   .m-q {{ background: rgba(210,153,34,0.2); }}
   .m-p {{ background: rgba(188,140,255,0.15); }}
+
+  /* Entity type badges */
+  .entity-badge {{ display: inline-block; font-size: 0.65rem; padding: 0.1rem 0.4rem; border-radius: 999px;
+    font-weight: 600; letter-spacing: 0.03em; vertical-align: middle; margin-left: 0.3rem; }}
+  .entity-badge.relay {{ background: rgba(0,188,212,0.15); color: #00bcd4; }}
+  .stat.cyan .num {{ color: #00bcd4; }}
+  tr.type-divider td {{ background: rgba(0,188,212,0.08); font-size: 0.75rem; color: #00bcd4;
+    text-transform: uppercase; letter-spacing: 0.08em; padding: 0.6rem 0.75rem; font-weight: 700;
+    border-top: 2px solid rgba(0,188,212,0.3); border-bottom: 1px solid var(--border); }}
 
   /* Matrix filters */
   .matrix-filters {{ margin-bottom: 1rem; }}
@@ -577,6 +715,7 @@ def render_dashboard(trackers, non_trackers, review_queue=None):
   </div>
 
   <div class="panel" id="p-apps">
+    <div class="filter-chips" id="entity-chips"></div>
     <div class="sort-controls">
       Sort:
       <span class="sort-btn active" data-sort="trackers">Most trackers</span>
@@ -608,6 +747,14 @@ def render_dashboard(trackers, non_trackers, review_queue=None):
   </div>
 </div>
 
+<div class="detail-overlay" id="nip-overlay">
+  <div class="detail-panel" style="max-width:600px">
+    <button class="close-btn" onclick="closeNipOverlay()">&times;</button>
+    <h2>Tracked NIPs</h2>
+    <div id="nip-list" style="margin-top:1rem;columns:2;column-gap:1.5rem"></div>
+  </div>
+</div>
+
 <button class="review-fab hidden" id="review-fab" onclick="openReviewDrawer()" title="Review Queue">
   &#x270E;<span class="fab-badge" id="fab-badge"></span>
 </button>
@@ -632,16 +779,47 @@ let sYes=0, sNo=0, sUnk=0;
 DATA.forEach(t => t.r.forEach(r => Object.values(r.c).forEach(v => {{
   if(v==='y') sYes++; else if(v==='n') sNo++; else if(v==='?') sUnk++;
 }})));
-const appSet = new Set();
-DATA.forEach(t => t.r.forEach(r => appSet.add(r.a.toLowerCase())));
+const clientSet = new Set();
+const relaySet = new Set();
+DATA.forEach(t => t.r.forEach(r => {{
+  const key = r.a.toLowerCase();
+  if(r.tp === 'r') relaySet.add(key); else clientSet.add(key);
+}}));
+const appSet = new Set([...clientSet, ...relaySet]);
 
-document.getElementById('stats-bar').innerHTML =
+// Count unique NIPs and kinds across trackers
+const nipSet = new Set();
+const kindSet = new Set();
+DATA.forEach(t => {{
+  (t.l || []).forEach(l => {{
+    const low = l.toLowerCase();
+    if(low.startsWith('nip-') || low.startsWith('nip ')) nipSet.add(low.replace(/\s+/g,'-'));
+    if(low.startsWith('kind')) kindSet.add(low);
+  }});
+}});
+ISSUES.forEach(i => {{
+  (i.nips || []).forEach(l => nipSet.add(l.toLowerCase().replace(/\s+/g,'-')));
+  (i.kinds || []).forEach(l => kindSet.add(l.toLowerCase()));
+}});
+
+let statsHtml =
   '<div class="stat blue"><div class="num">'+DATA.length+'</div><div class="label">Trackers</div></div>' +
-  '<div class="stat purple"><div class="num">'+appSet.size+'</div><div class="label">Apps</div></div>' +
+  '<div class="stat purple"><div class="num">'+clientSet.size+'</div><div class="label">Clients</div></div>';
+if(relaySet.size > 0) {{
+  statsHtml += '<div class="stat cyan"><div class="num">'+relaySet.size+'</div><div class="label">Relays</div></div>';
+}}
+statsHtml +=
   '<div class="stat green"><div class="num">'+sYes+'</div><div class="label">Verified</div></div>' +
   '<div class="stat red"><div class="num">'+sNo+'</div><div class="label">Missing</div></div>' +
-  '<div class="stat yellow"><div class="num">'+sUnk+'</div><div class="label">Unknown</div></div>' +
-  '<div class="stat"><div class="num">'+ISSUES.length+'</div><div class="label">Issues</div></div>';
+  '<div class="stat yellow"><div class="num">'+sUnk+'</div><div class="label">Unknown</div></div>';
+if(nipSet.size > 0) {{
+  statsHtml += '<div class="stat" style="cursor:pointer" onclick="openNipOverlay()"><div class="num">'+nipSet.size+'</div><div class="label">NIPs</div></div>';
+}}
+if(kindSet.size > 0) {{
+  statsHtml += '<div class="stat"><div class="num">'+kindSet.size+'</div><div class="label">Kinds</div></div>';
+}}
+statsHtml += '<div class="stat"><div class="num">'+ISSUES.length+'</div><div class="label">Issues</div></div>';
+document.getElementById('stats-bar').innerHTML = statsHtml;
 
 document.getElementById('tc-trackers').textContent = '(' + DATA.length + ')';
 document.getElementById('tc-apps').textContent = '(' + appSet.size + ')';
@@ -661,6 +839,25 @@ document.querySelectorAll('.tab').forEach(tab => {{
 // ── Escape HTML ──
 function esc(s) {{ const d = document.createElement('div'); d.textContent = s; return d.innerHTML; }}
 
+// ── NIP helpers ──
+function nipUrl(label) {{
+  const m = label.match(/nip[-\s](\d+)/i);
+  return m ? 'https://nips.nostr.com/'+parseInt(m[1],10) : null;
+}}
+function labelTag(l) {{
+  let cls = 'label-tag';
+  const isNip = l.startsWith('nip-') || l.startsWith('nip ');
+  const isKind = l.startsWith('kind');
+  if(isNip) cls += ' nip';
+  else if(isKind) cls += ' kind';
+  const inner = esc(l);
+  if(isNip) {{
+    const url = nipUrl(l);
+    if(url) return '<a class="'+cls+'" href="'+url+'" target="_blank" rel="noopener" onclick="event.stopPropagation()">'+inner+'</a>';
+  }}
+  return '<span class="'+cls+'">'+inner+'</span>';
+}}
+
 // ── Tracker Rendering ──
 function renderTrackers(filter) {{
   const grid = document.getElementById('tracker-grid');
@@ -679,16 +876,14 @@ function renderTrackers(filter) {{
       if(v==='y') y++; else if(v==='n') n++; else if(v==='?') q++; else if(v==='p') p++;
     }}));
     const total = y+n+q+p || 1;
-    const labels = t.l.slice(0,4).map(l => {{
-      let cls = 'label-tag';
-      if(l.startsWith('nip-')||l.startsWith('nip ')) cls += ' nip';
-      else if(l.startsWith('kind')) cls += ' kind';
-      return '<span class="'+cls+'">'+esc(l)+'</span>';
-    }}).join('');
+    const labels = t.l.slice(0,4).map(l => labelTag(l)).join('');
     const title = esc(t.t.replace(/positive interoperability( tracker)?/gi,'').replace(/tracker/gi,'').trim());
+    const nC = t.r.filter(r => r.tp !== 'r').length;
+    const nR = t.r.filter(r => r.tp === 'r').length;
+    const countLabel = nR > 0 ? nC+' apps, '+nR+' relays' : t.r.length+' apps';
     return '<div class="tracker-card" onclick="openDetail('+t.n+')">' +
       '<div class="card-header"><span class="card-title">'+title+'</span>' +
-      '<span class="card-num">#'+t.n+' \\u00b7 '+t.r.length+' apps</span></div>' +
+      '<span class="card-num">#'+t.n+' \\u00b7 '+countLabel+'</span></div>' +
       '<div class="card-labels">'+labels+'</div>' +
       '<div class="bar-container">' +
       '<div class="bar-yes" style="width:'+(y/total*100)+'%"></div>' +
@@ -703,18 +898,45 @@ function renderTrackers(filter) {{
 
 // ── App Rendering ──
 let appSort = 'trackers';
+let activeEntityFilter = null; // null = all, 'c' = clients, 'r' = relays
+
 function buildAppMap() {{
   const appMap = {{}};
   DATA.forEach(t => t.r.forEach(r => {{
     const key = r.a.toLowerCase();
-    if(!appMap[key]) appMap[key] = {{name: r.a, trackers: []}};
+    if(!appMap[key]) appMap[key] = {{name: r.a, trackers: [], relayVotes: 0, clientVotes: 0}};
     const vals = Object.values(r.c);
     appMap[key].trackers.push({{
       n: t.n, title: t.t.replace(/positive interoperability( tracker)?/gi,'').replace(/tracker/gi,'').trim(),
       cells: vals
     }});
+    if(r.tp === 'r') appMap[key].relayVotes++; else appMap[key].clientVotes++;
   }}));
+  // Determine final type per entity
+  Object.values(appMap).forEach(a => {{
+    a.isRelay = a.relayVotes > a.clientVotes;
+  }});
   return appMap;
+}}
+
+function renderEntityChips() {{
+  const chips = document.getElementById('entity-chips');
+  const allCount = appSet.size;
+  const cCount = clientSet.size;
+  const rCount = relaySet.size;
+  if(rCount === 0) {{ chips.innerHTML = ''; return; }}
+  chips.innerHTML =
+    '<span class="chip'+(activeEntityFilter===null?' active':'')+'" data-entity="all">All <span class="chip-count">'+allCount+'</span></span>' +
+    '<span class="chip'+(activeEntityFilter==='c'?' active':'')+'" data-entity="c">Clients <span class="chip-count">'+cCount+'</span></span>' +
+    '<span class="chip'+(activeEntityFilter==='r'?' active':'')+'" data-entity="r">Relays <span class="chip-count">'+rCount+'</span></span>';
+  chips.querySelectorAll('.chip').forEach(chip => {{
+    chip.addEventListener('click', () => {{
+      const e = chip.dataset.entity;
+      activeEntityFilter = e === 'all' ? null : e;
+      renderEntityChips();
+      renderApps(document.getElementById('search').value);
+    }});
+  }});
 }}
 
 function renderApps(filter) {{
@@ -725,6 +947,7 @@ function renderApps(filter) {{
   let apps = Object.values(appMap);
   if(fl) apps = apps.filter(a => a.name.toLowerCase().includes(fl) ||
     a.trackers.some(t => t.title.toLowerCase().includes(fl)));
+  if(activeEntityFilter) apps = apps.filter(a => activeEntityFilter === 'r' ? a.isRelay : !a.isRelay);
 
   if(appSort === 'trackers') apps.sort((a,b) => b.trackers.length - a.trackers.length);
   else if(appSort === 'yes') apps.sort((a,b) =>
@@ -738,6 +961,7 @@ function renderApps(filter) {{
     const totalY = a.trackers.reduce((s,t) => s+t.cells.filter(c=>c==='y').length, 0);
     const totalN = a.trackers.reduce((s,t) => s+t.cells.filter(c=>c==='n').length, 0);
     const totalQ = a.trackers.reduce((s,t) => s+t.cells.filter(c=>c==='?').length, 0);
+    const relayBadge = a.isRelay ? ' <span class="entity-badge relay">relay</span>' : '';
 
     const rows = a.trackers.slice(0,8).map(t => {{
       const dots = t.cells.slice(0,8).map(c =>
@@ -748,7 +972,7 @@ function renderApps(filter) {{
     }}).join('');
 
     return '<div class="app-card" data-app="'+esc(a.name)+'">' +
-      '<div class="app-name">'+esc(a.name)+'</div>' +
+      '<div class="app-name">'+esc(a.name)+relayBadge+'</div>' +
       '<div class="app-meta">'+a.trackers.length+' trackers \\u00b7 '+
       '<span style="color:var(--green)">'+totalY+'\\u2705</span> '+
       '<span style="color:var(--red)">'+totalN+'\\u274c</span> '+
@@ -811,10 +1035,10 @@ function renderIssues(filter) {{
 
   grid.innerHTML = filtered.slice(0, 200).map(i => {{
     const tags = i.labels.slice(0,6).map(l => {{
+      if(l.startsWith('nip-')||l.startsWith('nip ')) return labelTag(l);
+      if(l.startsWith('kind')) return labelTag(l);
       let cls = 'label-tag';
-      if(l.startsWith('nip-')||l.startsWith('nip ')) cls += ' nip';
-      else if(l.startsWith('kind')) cls += ' kind';
-      else if(l === i.cat.toLowerCase() || l === 'positive-interop') cls += ' cat';
+      if(l === i.cat.toLowerCase() || l === 'positive-interop') cls += ' cat';
       return '<span class="'+cls+'">'+esc(l)+'</span>';
     }}).join('');
     return '<a class="issue-card" href="'+ISSUE_BASE+i.n+'" target="_blank" rel="noopener">' +
@@ -964,32 +1188,46 @@ function renderMatrix() {{
   }});
   html += '</tr></thead><tbody>';
 
-  topApps.forEach(appKey => {{
-    let displayName = appKey;
-    for(const t of DATA) {{
-      for(const r of t.r) {{
-        if(r.a.toLowerCase() === appKey) {{ displayName = r.a; break; }}
-      }}
-      if(displayName !== appKey) break;
-    }}
+  // Separate clients and relays
+  const clientApps = topApps.filter(k => !relaySet.has(k));
+  const relayApps = topApps.filter(k => relaySet.has(k));
 
-    html += '<tr><td class="app-cell">'+esc(displayName)+'</td>';
-    DATA.forEach((t, idx) => {{
-      const row = t.r.find(r => r.a.toLowerCase() === appKey);
-      if(!row) {{ html += '<td data-col="'+(idx+1)+'"></td>'; return; }}
-      const vals = Object.values(row.c);
-      const y = vals.filter(v=>v==='y').length;
-      const n = vals.filter(v=>v==='n').length;
-      const q = vals.filter(v=>v==='?').length;
-      const tip = esc(displayName)+' \\u00d7 '+esc(t.t.replace(/positive interoperability( tracker)?/gi,'').replace(/tracker/gi,'').trim())+': '+y+'\\u2705 '+n+'\\u274c '+q+'?';
-      if(y > 0 && n === 0 && q === 0) html += '<td class="m-y" title="'+tip+'" data-col="'+(idx+1)+'" data-issue="'+t.n+'">\\u2705</td>';
-      else if(n > 0 && y === 0) html += '<td class="m-n" title="'+tip+'" data-col="'+(idx+1)+'" data-issue="'+t.n+'">\\u274c</td>';
-      else if(q > 0 && y === 0 && n === 0) html += '<td class="m-q" title="'+tip+'" data-col="'+(idx+1)+'" data-issue="'+t.n+'">?</td>';
-      else if(y > 0) html += '<td class="m-p" title="'+tip+'" data-col="'+(idx+1)+'" data-issue="'+t.n+'">\\u25d0</td>';
-      else html += '<td data-col="'+(idx+1)+'"></td>';
+  function renderMatrixRows(appKeys) {{
+    appKeys.forEach(appKey => {{
+      let displayName = appKey;
+      for(const t of DATA) {{
+        for(const r of t.r) {{
+          if(r.a.toLowerCase() === appKey) {{ displayName = r.a; break; }}
+        }}
+        if(displayName !== appKey) break;
+      }}
+
+      html += '<tr><td class="app-cell">'+esc(displayName)+'</td>';
+      DATA.forEach((t, idx) => {{
+        const row = t.r.find(r => r.a.toLowerCase() === appKey);
+        if(!row) {{ html += '<td data-col="'+(idx+1)+'"></td>'; return; }}
+        const vals = Object.values(row.c);
+        const y = vals.filter(v=>v==='y').length;
+        const n = vals.filter(v=>v==='n').length;
+        const q = vals.filter(v=>v==='?').length;
+        const tip = esc(displayName)+' \\u00d7 '+esc(t.t.replace(/positive interoperability( tracker)?/gi,'').replace(/tracker/gi,'').trim())+': '+y+'\\u2705 '+n+'\\u274c '+q+'?';
+        if(y > 0 && n === 0 && q === 0) html += '<td class="m-y" title="'+tip+'" data-col="'+(idx+1)+'" data-issue="'+t.n+'">\\u2705</td>';
+        else if(n > 0 && y === 0) html += '<td class="m-n" title="'+tip+'" data-col="'+(idx+1)+'" data-issue="'+t.n+'">\\u274c</td>';
+        else if(q > 0 && y === 0 && n === 0) html += '<td class="m-q" title="'+tip+'" data-col="'+(idx+1)+'" data-issue="'+t.n+'">?</td>';
+        else if(y > 0) html += '<td class="m-p" title="'+tip+'" data-col="'+(idx+1)+'" data-issue="'+t.n+'">\\u25d0</td>';
+        else html += '<td data-col="'+(idx+1)+'"></td>';
+      }});
+      html += '</tr>';
     }});
-    html += '</tr>';
-  }});
+  }}
+
+  renderMatrixRows(clientApps);
+
+  // Add relay divider and rows if any
+  if(relayApps.length > 0) {{
+    html += '<tr class="type-divider"><td colspan="'+(DATA.length+1)+'">Relays</td></tr>';
+    renderMatrixRows(relayApps);
+  }}
 
   html += '</tbody></table>';
   container.innerHTML = html;
@@ -1010,21 +1248,35 @@ function openDetail(num) {{
   document.getElementById('detail-title').textContent = '#' + t.n + ' ' + t.t;
   document.getElementById('detail-link').href = ISSUE_BASE + t.n;
 
+  const clients = t.r.filter(r => r.tp !== 'r');
+  const relays = t.r.filter(r => r.tp === 'r');
+  const colSpan = t.h.length + 1;
+
   let html = '<thead><tr><th>App</th>';
   t.h.forEach(h => html += '<th>'+esc(h)+'</th>');
   html += '</tr></thead><tbody>';
-  t.r.forEach(r => {{
-    html += '<tr><td><strong>'+esc(r.a)+'</strong></td>';
-    t.h.forEach(h => {{
-      const v = r.c[h] || '';
-      if(v==='y') html += '<td class="cell-y">\\u2705</td>';
-      else if(v==='n') html += '<td class="cell-n">\\u274c</td>';
-      else if(v==='?') html += '<td class="cell-q">?</td>';
-      else if(v==='p') html += '<td class="cell-p">\\u25d0</td>';
-      else html += '<td></td>';
+
+  function renderDetailRows(rows) {{
+    rows.forEach(r => {{
+      const rBadge = r.tp === 'r' ? ' <span class="entity-badge relay">relay</span>' : '';
+      html += '<tr><td><strong>'+esc(r.a)+'</strong>'+rBadge+'</td>';
+      t.h.forEach(h => {{
+        const v = r.c[h] || '';
+        if(v==='y') html += '<td class="cell-y">\\u2705</td>';
+        else if(v==='n') html += '<td class="cell-n">\\u274c</td>';
+        else if(v==='?') html += '<td class="cell-q">?</td>';
+        else if(v==='p') html += '<td class="cell-p">\\u25d0</td>';
+        else html += '<td></td>';
+      }});
+      html += '</tr>';
     }});
-    html += '</tr>';
-  }});
+  }}
+
+  renderDetailRows(clients);
+  if(relays.length > 0) {{
+    html += '<tr class="type-divider"><td colspan="'+colSpan+'">Relays</td></tr>';
+    renderDetailRows(relays);
+  }}
   html += '</tbody>';
   document.getElementById('detail-table').innerHTML = html;
   document.getElementById('detail-overlay').classList.add('open');
@@ -1036,7 +1288,8 @@ function openAppDetail(name) {{
   const app = appMap[key];
   if(!app) return;
 
-  document.getElementById('detail-title').textContent = app.name + ' — Tracker Details';
+  const appTypeSuffix = app.isRelay ? ' (Relay)' : '';
+  document.getElementById('detail-title').textContent = app.name + appTypeSuffix + ' — Tracker Details';
   document.getElementById('detail-link').href = ISSUE_BASE;
   document.getElementById('detail-link').textContent = 'Browse all issues \\u2192';
 
@@ -1065,6 +1318,41 @@ function closeDetail() {{
 
 document.getElementById('detail-overlay').addEventListener('click', e => {{
   if(e.target.id === 'detail-overlay') closeDetail();
+}});
+
+// ── NIP Overlay ──
+function openNipOverlay() {{
+  const list = document.getElementById('nip-list');
+  const sorted = [...nipSet].sort((a,b) => {{
+    const na = parseInt(a.replace(/\D/g,''))||999;
+    const nb = parseInt(b.replace(/\D/g,''))||999;
+    return na - nb;
+  }});
+  // Count how many trackers reference each NIP
+  const nipTrackerCount = {{}};
+  sorted.forEach(nip => {{ nipTrackerCount[nip] = 0; }});
+  DATA.forEach(t => {{
+    const tNips = new Set();
+    (t.l||[]).forEach(l => {{
+      const low = l.toLowerCase().replace(/\s+/g,'-');
+      if(low.startsWith('nip-')) tNips.add(low);
+    }});
+    tNips.forEach(n => {{ if(nipTrackerCount[n] !== undefined) nipTrackerCount[n]++; }});
+  }});
+  list.innerHTML = sorted.map(nip => {{
+    const num = parseInt(nip.replace(/\D/g,''))||0;
+    const url = 'https://nips.nostr.com/'+num;
+    const count = nipTrackerCount[nip] || 0;
+    const countBadge = count > 0 ? ' <span style="color:var(--text2);font-size:0.75rem">('+count+' trackers)</span>' : '';
+    return '<div style="margin-bottom:0.5rem;break-inside:avoid"><a href="'+url+'" target="_blank" rel="noopener" style="color:var(--accent);text-decoration:none;font-weight:600">NIP-'+num+'</a>'+countBadge+'</div>';
+  }}).join('');
+  document.getElementById('nip-overlay').classList.add('open');
+}}
+function closeNipOverlay() {{
+  document.getElementById('nip-overlay').classList.remove('open');
+}}
+document.getElementById('nip-overlay').addEventListener('click', e => {{
+  if(e.target.id === 'nip-overlay') closeNipOverlay();
 }});
 
 // ── Cross-tab search ──
@@ -1130,16 +1418,14 @@ function renderCrossTabResults(searchVal) {{
           if(v==='y') y++; else if(v==='n') n++; else if(v==='?') q++; else if(v==='p') p++;
         }}));
         const total = y+n+q+p || 1;
-        const labels = t.l.slice(0,4).map(l => {{
-          let cls = 'label-tag';
-          if(l.startsWith('nip-')||l.startsWith('nip ')) cls += ' nip';
-          else if(l.startsWith('kind')) cls += ' kind';
-          return '<span class="'+cls+'">'+esc(l)+'</span>';
-        }}).join('');
+        const labels = t.l.slice(0,4).map(l => labelTag(l)).join('');
         const title = esc(t.t.replace(/positive interoperability( tracker)?/gi,'').replace(/tracker/gi,'').trim());
+        const xnC = t.r.filter(r => r.tp !== 'r').length;
+        const xnR = t.r.filter(r => r.tp === 'r').length;
+        const xCountLabel = xnR > 0 ? xnC+' apps, '+xnR+' relays' : t.r.length+' apps';
         return '<div class="tracker-card" onclick="openDetail('+t.n+')">' +
           '<div class="card-header"><span class="card-title">'+title+'</span>' +
-          '<span class="card-num">#'+t.n+' \\u00b7 '+t.r.length+' apps</span></div>' +
+          '<span class="card-num">#'+t.n+' \\u00b7 '+xCountLabel+'</span></div>' +
           '<div class="card-labels">'+labels+'</div>' +
           '<div class="bar-container">' +
           '<div class="bar-yes" style="width:'+(y/total*100)+'%"></div>' +
@@ -1155,12 +1441,7 @@ function renderCrossTabResults(searchVal) {{
       count = matches.length;
       if(count === 0) return;
       sectionHtml = '<div class="issue-grid">' + matches.slice(0, 6).map(i => {{
-        const tags = i.labels.slice(0,6).map(l => {{
-          let cls = 'label-tag';
-          if(l.startsWith('nip-')||l.startsWith('nip ')) cls += ' nip';
-          else if(l.startsWith('kind')) cls += ' kind';
-          return '<span class="'+cls+'">'+esc(l)+'</span>';
-        }}).join('');
+        const tags = i.labels.slice(0,6).map(l => labelTag(l)).join('');
         return '<a class="issue-card" href="'+ISSUE_BASE+i.n+'" target="_blank" rel="noopener">' +
           '<div class="issue-title">'+esc(i.t)+'</div>' +
           '<div class="issue-meta">' +
@@ -1176,8 +1457,9 @@ function renderCrossTabResults(searchVal) {{
       sectionHtml = '<div class="app-grid">' + matches.slice(0, 6).map(a => {{
         const totalY = a.trackers.reduce((s,t) => s+t.cells.filter(c=>c==='y').length, 0);
         const totalN = a.trackers.reduce((s,t) => s+t.cells.filter(c=>c==='n').length, 0);
+        const rBdg = a.isRelay ? ' <span class="entity-badge relay">relay</span>' : '';
         return '<div class="app-card" data-app="'+esc(a.name)+'">' +
-          '<div class="app-name">'+esc(a.name)+'</div>' +
+          '<div class="app-name">'+esc(a.name)+rBdg+'</div>' +
           '<div class="app-meta">'+a.trackers.length+' trackers \\u00b7 '+
           '<span style="color:var(--green)">'+totalY+'\\u2705</span> '+
           '<span style="color:var(--red)">'+totalN+'\\u274c</span></div>' +
@@ -1219,7 +1501,7 @@ document.getElementById('search').addEventListener('input', e => {{
 
 // ── Keyboard ──
 document.addEventListener('keydown', e => {{
-  if(e.key === 'Escape') closeDetail();
+  if(e.key === 'Escape') {{ closeDetail(); closeNipOverlay(); }}
 }});
 
 // ── Review Queue (side drawer) ──
@@ -1251,6 +1533,7 @@ function closeReviewDrawer() {{
 // ── Init ──
 renderReviewQueue();
 renderTrackers();
+renderEntityChips();
 renderApps();
 renderIssueChips();
 renderIssues();
