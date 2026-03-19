@@ -861,7 +861,7 @@ function labelTag(l) {{
   else if(isKind) cls += ' kind';
   const inner = esc(l);
   if(isNip) {{
-    return '<span class="'+cls+'" style="cursor:pointer" onclick="event.stopPropagation();document.getElementById(\'search\').value=\''+esc(l)+'\';renderTrackers(\''+esc(l)+'\');renderApps(\''+esc(l)+'\');renderIssues(\''+esc(l)+'\');renderCrossTabResults(\''+esc(l)+'\');switchToTab(\'trackers\');">'+inner+'</span>';
+    return '<span class="'+cls+'" style="cursor:pointer" data-nip-filter="'+esc(l)+'">'+inner+'</span>';
   }}
   return '<span class="'+cls+'">'+inner+'</span>';
 }}
@@ -1554,6 +1554,20 @@ function closeReviewDrawer() {{
   document.getElementById('review-drawer').classList.remove('open');
   document.getElementById('review-scrim').classList.remove('open');
 }}
+
+// ── NIP label click delegation ──
+document.addEventListener('click', function(e) {{
+  var el = e.target.closest('[data-nip-filter]');
+  if (!el) return;
+  e.stopPropagation();
+  var nip = el.getAttribute('data-nip-filter');
+  document.getElementById('search').value = nip;
+  renderTrackers(nip);
+  renderApps(nip);
+  renderIssues(nip);
+  renderCrossTabResults(nip);
+  switchToTab('trackers');
+}});
 
 // ── Init ──
 renderReviewQueue();
