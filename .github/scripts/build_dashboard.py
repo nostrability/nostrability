@@ -69,11 +69,11 @@ def parse_status(cell):
 
 def strip_md_link(text):
     """Extract display text from markdown link: [Text](url) -> Text."""
+    # Strip bold first so **[Link](url)** is handled
+    text = re.sub(r'\*\*([^*]+)\*\*', r'\1', text.strip())
     m = re.match(r'\[([^\]]+)\]\([^)]*\)', text.strip())
     if m:
         text = m.group(1).strip()
-    # Also handle bold: **text** -> text
-    text = re.sub(r'\*\*([^*]+)\*\*', r'\1', text)
     return text.strip()
 
 
@@ -315,7 +315,9 @@ def _detect_section_type(lines, table_line_idx, first_col_header):
                 return "r"
             if re.search(r'\brelays\b', low):
                 return "r"
-            if any(w in low for w in ('client', 'sdk', 'app', 'signer')):
+            if 'sdk' in low:
+                return "s"
+            if any(w in low for w in ('client', 'app', 'signer')):
                 return "c"
             return None
     return None
@@ -491,7 +493,7 @@ KNOWN_ALIASES = {
     "notedeck": "Notedeck", "jumble": "Jumble", "ditto": "Ditto",
     "shopstr": "ShopStr", "lume": "Lume", "flotilla": "Flotilla",
     "fountain": "Fountain",
-    "ndk": "NDK", "rust-nostr": "rust-nostr", "applesauce": "Applesauce",
+    "ndk": "NDK", "ndk (sdk)": "NDK", "rust-nostr": "rust-nostr", "applesauce": "Applesauce",
     "applesauce sdk": "Applesauce", "nak": "nak", "go-nostr": "go-nostr",
     "nostr-tools": "nostr-tools", "snstr": "SNSTR",
 }
@@ -1630,7 +1632,7 @@ function openDetail(num) {{
 
   renderDetailRows(clients);
   if(sdks.length > 0) {{
-    html += '<tr class="type-divider" style="border-top-color:#f0883e;color:#f0883e"><td colspan="'+colSpan+'">SDKs / Libraries</td></tr>';
+    html += '<tr class="type-divider"><td colspan="'+colSpan+'" style="color:#f0883e;border-top-color:#f0883e;background:rgba(240,136,62,0.08)">SDKs / Libraries</td></tr>';
     renderDetailRows(sdks);
   }}
   if(relays.length > 0) {{
@@ -1886,10 +1888,11 @@ function renderReviewQueue() {{
   const fab = document.getElementById('review-fab');
   const badge = document.getElementById('fab-badge');
   const body = document.getElementById('review-drawer-body');
-  if(!REVIEW_QUEUE.length) return;
+  const activeQueue = REVIEW_QUEUE.filter(r => !r.resolved);
+  if(!activeQueue.length) return;
   fab.classList.remove('hidden');
-  badge.textContent = REVIEW_QUEUE.length;
-  body.innerHTML = REVIEW_QUEUE.map(r =>
+  badge.textContent = activeQueue.length;
+  body.innerHTML = activeQueue.map(r =>
     '<div class="review-item">' +
     '<div class="ri-top"><a class="ri-issue" href="'+ISSUE_BASE+r.issue+'" target="_blank">#'+r.issue+'</a>' +
     '<span class="ri-app">'+esc(r.app)+'</span></div>' +
