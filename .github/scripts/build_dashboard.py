@@ -365,7 +365,8 @@ def extract_app_labels(labels):
         "damus", "amethyst", "primal", "coracle", "nostrudel", "gossip",
         "snort", "iris", "nostur", "yakihonne", "habla", "zapstream",
         "highlighter", "notedeck", "jumble", "ditto", "shopstr", "lume",
-        "flotilla", "fountain", "njump", "alby", "ndk",
+        "flotilla", "fountain", "njump", "alby", "ndk", "nostria",
+        "0xchat", "chachi", "voyage", "white-noise", "amber", "zap.stream",
     }
     return [l for l in labels if l.lower() in known]
 
@@ -624,7 +625,7 @@ def render_dashboard(trackers, non_trackers, review_queue=None):
   .stat.cyan .num {{ color: #00bcd4; }}
   tr.type-divider td {{ background: rgba(0,188,212,0.08); font-size: 0.75rem; color: #00bcd4;
     text-transform: uppercase; letter-spacing: 0.08em; padding: 0.6rem 0.75rem; font-weight: 700;
-    border-top: 2px solid rgba(0,188,212,0.3); border-bottom: 1px solid var(--border); }}
+    border-top: 2px solid rgba(0,188,212,0.3); border-bottom: 1px solid var(--border); text-align: left; }}
 
   /* Matrix filters */
   .matrix-filters {{ margin-bottom: 1rem; }}
@@ -846,6 +847,11 @@ function nipUrl(label) {{
   const m = label.match(/nip[-\s](\d+)/i);
   return m ? 'https://github.com/nostr-protocol/nips/blob/master/'+m[1].padStart(2,'0')+'.md' : null;
 }}
+function prioritizeLabels(labels, max) {{
+  const nips = labels.filter(l => /^nip-\d/.test(l));
+  const rest = labels.filter(l => !/^nip-\d/.test(l) && l !== 'positive-interop' && l !== 'nip');
+  return nips.concat(rest).slice(0, max);
+}}
 function labelTag(l) {{
   let cls = 'label-tag';
   const isNip = l.startsWith('nip-') || l.startsWith('nip ');
@@ -854,8 +860,7 @@ function labelTag(l) {{
   else if(isKind) cls += ' kind';
   const inner = esc(l);
   if(isNip) {{
-    const url = nipUrl(l);
-    if(url) return '<a class="'+cls+'" href="'+url+'" target="_blank" rel="noopener" onclick="event.stopPropagation()">'+inner+'</a>';
+    return '<span class="'+cls+'" style="cursor:pointer" onclick="event.stopPropagation();document.getElementById(\'search\').value=\''+esc(l)+'\';renderTrackers(\''+esc(l)+'\');renderApps(\''+esc(l)+'\');renderIssues(\''+esc(l)+'\');renderCrossTabResults(\''+esc(l)+'\');switchTab(\'trackers\');">'+inner+'</span>';
   }}
   return '<span class="'+cls+'">'+inner+'</span>';
 }}
@@ -893,7 +898,7 @@ function renderTrackers(filter) {{
       if(v==='y') y++; else if(v==='n') n++; else if(v==='?') q++; else if(v==='p') p++;
     }}));
     const total = y+n+q+p || 1;
-    const labels = t.l.slice(0,4).map(l => labelTag(l)).join('');
+    const labels = prioritizeLabels(t.l, 5).map(l => labelTag(l)).join('');
     const title = esc(t.t.replace(/positive interoperability( tracker)?/gi,'').replace(/tracker/gi,'').trim());
     const nC = t.r.filter(r => r.tp !== 'r').length;
     const nR = t.r.filter(r => r.tp === 'r').length;
@@ -1437,7 +1442,7 @@ function renderCrossTabResults(searchVal) {{
           if(v==='y') y++; else if(v==='n') n++; else if(v==='?') q++; else if(v==='p') p++;
         }}));
         const total = y+n+q+p || 1;
-        const labels = t.l.slice(0,4).map(l => labelTag(l)).join('');
+        const labels = prioritizeLabels(t.l, 5).map(l => labelTag(l)).join('');
         const title = esc(t.t.replace(/positive interoperability( tracker)?/gi,'').replace(/tracker/gi,'').trim());
         const xnC = t.r.filter(r => r.tp !== 'r').length;
         const xnR = t.r.filter(r => r.tp === 'r').length;
