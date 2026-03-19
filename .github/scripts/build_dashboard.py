@@ -848,6 +848,7 @@ function nipUrl(label) {{
   return m ? 'https://github.com/nostr-protocol/nips/blob/master/'+m[1].padStart(2,'0')+'.md' : null;
 }}
 function prioritizeLabels(labels, max) {{
+  if(!labels || !labels.length) return [];
   const nips = labels.filter(l => /^nip-\d/.test(l));
   const rest = labels.filter(l => !/^nip-\d/.test(l) && l !== 'positive-interop' && l !== 'nip');
   return nips.concat(rest).slice(0, max);
