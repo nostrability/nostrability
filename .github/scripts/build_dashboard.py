@@ -13,6 +13,7 @@ import os
 import re
 import subprocess
 import sys
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timezone
 
 REPO = "nostrability/nostrability"
@@ -76,6 +77,12 @@ def strip_md_link(text):
     return text.strip()
 
 
+def extract_md_url(text):
+    """Extract URL from markdown link: [Text](url) -> url, or None."""
+    m = re.match(r'\[([^\]]+)\]\(([^)]+)\)', text.strip())
+    return m.group(2).strip() if m else None
+
+
 KNOWN_RELAYS = {
     "strfry", "khatru", "nostr-rs-relay", "nostream", "chorus", "netstr",
     "nosrelay", "immortal", "snowflare", "glienicke", "nostr-relay-server",
@@ -92,6 +99,167 @@ ENTITY_COL_NAMES = {
     "app/tool", "implementation", "tool", "application/service", "signers",
     "web apps", "library/sdk",
 }
+
+# Static fallback: app name (lowercase) -> GitHub owner/repo
+GITHUB_REPO_FALLBACK = {
+    "damus": "damus-io/damus",
+    "amethyst": "vitorpamplona/amethyst",
+    "gossip": "mikedilger/gossip",
+    "notedeck": "damus-io/notedeck",
+    "ditto": "soapbox-pub/ditto",
+    "nostrudel": "hzrd149/nostrudel",
+    "coracle": "coracle-social/coracle",
+    "lume": "lumehq/lume",
+    "zapstore": "zapstore/zapstore",
+    "snort": "v0l/snort",
+    "njump": "fiatjaf/njump",
+    "amber": "greenart7c3/Amber",
+    "primal": "PrimalHQ/primal-web-app",
+    "shopstr": "shopstr-eng/shopstr",
+    "nos": "planetary-social/nos",
+    "nostur": "nostur-com/nostur-ios-public",
+    "ndk": "nostr-dev-kit/ndk",
+    "nostr-tools": "nbd-wtf/nostr-tools",
+    "iris": "irislib/iris-messenger",
+    "highlighter": "pablof7z/highlighter",
+    "habla.news": "verbiricha/habla.news",
+    "habla": "verbiricha/habla.news",
+    "yakihonne": "YakiHonne/yakihonne-mobile-app",
+    "citrine": "greenart7c3/Citrine",
+}
+
+# App name (lowercase) -> list of platform tags
+APP_PLATFORMS = {
+    "damus": ["ios", "desktop"],
+    "amethyst": ["android"],
+    "primal": ["web", "ios", "android"],
+    "coracle": ["web"],
+    "nostrudel": ["web"],
+    "gossip": ["desktop"],
+    "snort": ["web"],
+    "iris": ["web"],
+    "nostur": ["ios", "desktop"],
+    "yakihonne": ["web", "ios", "android"],
+    "habla.news": ["web"],
+    "habla": ["web"],
+    "zap.stream": ["web"],
+    "zapstream": ["web"],
+    "highlighter": ["web"],
+    "notedeck": ["desktop", "android"],
+    "jumble": ["web"],
+    "shopstr": ["web"],
+    "lume": ["desktop"],
+    "flotilla": ["web"],
+    "flotilla-budabit": ["web"],
+    "fountain": ["ios", "android"],
+    "njump": ["web"],
+    "nostria": ["web"],
+    "0xchat": ["ios", "android"],
+    "chachi": ["web"],
+    "voyage": ["android"],
+    "white noise": ["ios", "android"],
+    "amber": ["android"],
+    "nos": ["ios"],
+    "bitchat": ["web"],
+    "zapstore": ["android"],
+    "nos2x": ["web"],
+    "alby": ["web"],
+    "nsec.app": ["web"],
+    "ditto": ["server"],
+    "strfry": ["server"],
+    "khatru": ["server"],
+    "nostr-rs-relay": ["server"],
+    "nostream": ["server"],
+    "chorus": ["server"],
+    "relay29": ["server"],
+    "wot-relay": ["server"],
+    "haven": ["server"],
+    "citrine": ["android"],
+    "ndk": ["library"],
+    "nostr-tools": ["library"],
+    "rust-nostr": ["library"],
+}
+
+
+def parse_github_repo(url):
+    """Extract owner/repo from a GitHub URL, or None."""
+    m = re.match(r'https?://github\.com/([^/]+)/([^/#?]+)', url)
+    if m:
+        repo = m.group(2).removesuffix('.git')
+        return f"{m.group(1)}/{repo}"
+    return None
+
+
+def collect_app_urls(trackers):
+    """Build app_name -> best repo URL mapping from tracker data + fallbacks."""
+    url_candidates = {}  # normalized_name -> list of URLs
+
+    for tracker in trackers:
+        for row in tracker.get("r", []):
+            name = row["a"].lower().strip()
+            url = row.get("u")
+            if url:
+                if name not in url_candidates:
+                    url_candidates[name] = []
+                if url not in url_candidates[name]:
+                    url_candidates[name].append(url)
+
+    # Pick best URL per app: prefer GitHub URLs
+    app_urls = {}
+    for name, urls in url_candidates.items():
+        github_urls = [u for u in urls if 'github.com' in u]
+        if github_urls:
+            app_urls[name] = github_urls[0]
+        elif urls:
+            app_urls[name] = urls[0]
+
+    # Apply static fallbacks for missing apps
+    for name, repo in GITHUB_REPO_FALLBACK.items():
+        if name not in app_urls:
+            app_urls[name] = f"https://github.com/{repo}"
+
+    return app_urls
+
+
+def fetch_github_stars(app_urls):
+    """Fetch star counts for apps with GitHub repos. Returns {app_name: count}."""
+    # Collect unique repos
+    repo_to_apps = {}
+    for name, url in app_urls.items():
+        repo = parse_github_repo(url)
+        if repo:
+            if repo not in repo_to_apps:
+                repo_to_apps[repo] = []
+            repo_to_apps[repo].append(name)
+
+    if not repo_to_apps:
+        return {}
+
+    print(f"Fetching stars for {len(repo_to_apps)} GitHub repos...")
+    stars = {}
+
+    def fetch_one(repo):
+        try:
+            r = subprocess.run(
+                ["gh", "api", f"repos/{repo}", "--jq", ".stargazers_count"],
+                capture_output=True, text=True, timeout=10
+            )
+            if r.returncode == 0 and r.stdout.strip().isdigit():
+                return repo, int(r.stdout.strip())
+        except Exception:
+            pass
+        return repo, None
+
+    with ThreadPoolExecutor(max_workers=10) as pool:
+        futures = [pool.submit(fetch_one, repo) for repo in repo_to_apps]
+        for f in as_completed(futures):
+            repo, count = f.result()
+            if count is not None:
+                for app_name in repo_to_apps[repo]:
+                    stars[app_name] = count
+
+    print(f"Got stars for {len(stars)} apps")
+    return stars
 
 
 def _normalize_col_header(raw):
@@ -208,13 +376,18 @@ def parse_tracker_table(body, issue_number):
                         j += 1
                         continue
 
+                    app_url = extract_md_url(row_cells[0])
+
                     cells = {}
                     for k, h in enumerate(header_cells):
                         if k == 0:
                             continue  # skip app name column
                         cells[h] = parse_status(row_cells[k])
 
-                    rows.append({"a": app_name, "c": cells})
+                    row_data = {"a": app_name, "c": cells}
+                    if app_url:
+                        row_data["u"] = app_url
+                    rows.append(row_data)
                     j += 1
 
                 if rows:
@@ -459,7 +632,8 @@ def process_issues(issues):
 
 # ── HTML Generation ───────────────────────────────────────────────────────────
 
-def render_dashboard(trackers, non_trackers, review_queue=None):
+def render_dashboard(trackers, non_trackers, review_queue=None,
+                     app_urls=None, app_stars=None):
     """Generate the full self-contained HTML dashboard."""
     build_time = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
 
@@ -474,6 +648,9 @@ def render_dashboard(trackers, non_trackers, review_queue=None):
     cat_counts_json = json.dumps(cat_counts, separators=(',', ':'))
     review_json = json.dumps(review_queue or [], separators=(',', ':'))
     relay_nips_json = json.dumps(sorted(RELAY_TAGGED_NIPS))
+    urls_json = json.dumps(app_urls or {}, separators=(',', ':'))
+    stars_json = json.dumps(app_stars or {}, separators=(',', ':'))
+    platforms_json = json.dumps(APP_PLATFORMS, separators=(',', ':'))
 
     return f'''<!DOCTYPE html>
 <html lang="en">
@@ -594,8 +771,17 @@ def render_dashboard(trackers, non_trackers, review_queue=None):
   .app-card {{ background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
     padding: 1.25rem; transition: all 0.2s; cursor: pointer; }}
   .app-card:hover {{ border-color: var(--accent); }}
-  .app-card .app-name {{ font-weight: 700; font-size: 1.1rem; margin-bottom: 0.25rem; }}
+  .app-card .app-name {{ font-weight: 700; font-size: 1.1rem; margin-bottom: 0.25rem;
+    display: flex; align-items: center; gap: 0.4rem; flex-wrap: wrap; }}
   .app-card .app-meta {{ color: var(--text2); font-size: 0.8rem; margin-bottom: 0.75rem; }}
+  .app-card .app-stars {{ color: var(--yellow); font-size: 0.8rem; font-weight: 600; white-space: nowrap; }}
+  .app-card .app-repo {{ color: var(--text2); font-size: 0.75rem; text-decoration: none; display: inline-block;
+    max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }}
+  .app-card .app-repo:hover {{ color: var(--accent); text-decoration: underline; }}
+  .platform-badge {{ display: inline-block; font-size: 0.6rem; padding: 0.1rem 0.35rem; border-radius: 999px;
+    background: var(--surface2); color: var(--text2); border: 1px solid var(--border); margin-left: 0.15rem; }}
+  .detail-repo-link {{ color: var(--accent); text-decoration: none; font-size: 0.85rem; margin-right: 1rem; }}
+  .detail-repo-link:hover {{ text-decoration: underline; }}
   .app-card .app-trackers {{ display: flex; flex-direction: column; gap: 0.3rem; }}
   .app-tracker-row {{ display: flex; justify-content: space-between; align-items: center;
     font-size: 0.8rem; padding: 0.25rem 0; }}
@@ -738,6 +924,7 @@ def render_dashboard(trackers, non_trackers, review_queue=None):
     <div class="tab" data-tab="apps">Apps <span class="tab-count" id="tc-apps"></span></div>
     <div class="tab" data-tab="issues">Issues <span class="tab-count" id="tc-issues"></span></div>
     <div class="tab" data-tab="matrix">Matrix</div>
+    <div class="tab" data-tab="stars">Stars</div>
   </div>
 
   <div class="search-bar">
@@ -751,9 +938,11 @@ def render_dashboard(trackers, non_trackers, review_queue=None):
 
   <div class="panel" id="p-apps">
     <div class="filter-chips" id="entity-chips"></div>
+    <div class="filter-chips" id="platform-chips"></div>
     <div class="sort-controls">
       Sort:
       <span class="sort-btn active" data-sort="trackers">Most trackers</span>
+      <span class="sort-btn" data-sort="stars">Most &#x2B50;</span>
       <span class="sort-btn" data-sort="yes">Most &#x2705;</span>
       <span class="sort-btn" data-sort="alpha">A-Z</span>
     </div>
@@ -771,13 +960,25 @@ def render_dashboard(trackers, non_trackers, review_queue=None):
     <div class="matrix-filters" id="matrix-filters"></div>
     <div class="matrix-container" id="matrix-container"></div>
   </div>
+
+  <div class="panel" id="p-stars">
+    <div style="max-width:900px;margin:0 auto">
+      <h3 style="margin-bottom:0.5rem;font-size:1rem">GitHub Stars Distribution</h3>
+      <p style="color:var(--text2);font-size:0.8rem;margin-bottom:1.5rem">Long-tail distribution of GitHub stars across tracked Nostr implementations</p>
+      <div id="stars-chart-wrap" style="position:relative"><canvas id="stars-chart"></canvas></div>
+      <div id="stars-summary" style="margin-top:1rem;font-size:0.8rem;color:var(--text2)"></div>
+    </div>
+  </div>
 </div>
 
 <div class="detail-overlay" id="detail-overlay">
   <div class="detail-panel">
     <button class="close-btn" onclick="closeDetail()">&times;</button>
     <h2 id="detail-title"></h2>
-    <a class="issue-link" id="detail-link" href="#" target="_blank">View on GitHub &#x2192;</a>
+    <div style="display:flex;gap:0.5rem;align-items:center;flex-wrap:wrap;margin-top:0.25rem">
+      <a class="detail-repo-link" id="detail-repo-link" href="#" target="_blank" style="display:none">&#x2197; View repo</a>
+      <a class="issue-link" id="detail-link" href="#" target="_blank">View on GitHub &#x2192;</a>
+    </div>
     <table class="detail-table" id="detail-table"></table>
   </div>
 </div>
@@ -808,6 +1009,9 @@ const ISSUES = {issues_json};
 const CAT_COUNTS = {cat_counts_json};
 const REVIEW_QUEUE = {review_json};
 const RELAY_NIPS = new Set({relay_nips_json});
+const APP_URLS = {urls_json};
+const APP_STARS = {stars_json};
+const APP_PLATFORMS = {platforms_json};
 const ISSUE_BASE = "{ISSUE_URL_BASE}";
 
 // ── Stats ──
@@ -959,22 +1163,32 @@ function renderTrackers(filter) {{
 // ── App Rendering ──
 let appSort = 'trackers';
 let activeEntityFilter = null; // null = all, 'c' = clients, 'r' = relays
+let activePlatformFilter = null; // null = all, 'web', 'ios', 'android', 'desktop', 'server'
+
+function fmtStars(n) {{ if(n>=1000) return (n/1000).toFixed(n>=10000?0:1).replace(/\\.0$/,'')+'k'; return String(n); }}
 
 function buildAppMap() {{
   const appMap = {{}};
   DATA.forEach(t => t.r.forEach(r => {{
     const key = r.a.toLowerCase();
-    if(!appMap[key]) appMap[key] = {{name: r.a, trackers: [], relayVotes: 0, clientVotes: 0}};
+    if(!appMap[key]) appMap[key] = {{name: r.a, trackers: [], relayVotes: 0, clientVotes: 0, urls: []}};
     const vals = Object.values(r.c);
     appMap[key].trackers.push({{
       n: t.n, title: t.t.replace(/positive interoperability( tracker)?/gi,'').replace(/tracker/gi,'').trim(),
       cells: vals
     }});
     if(r.tp === 'r') appMap[key].relayVotes++; else appMap[key].clientVotes++;
+    if(r.u) appMap[key].urls.push(r.u);
   }}));
-  // Determine final type per entity
+  // Determine final type, attach stars/platform/url per entity
   Object.values(appMap).forEach(a => {{
     a.isRelay = a.relayVotes > a.clientVotes;
+    const key = a.name.toLowerCase();
+    a.stars = APP_STARS[key] || 0;
+    a.platforms = APP_PLATFORMS[key] || [];
+    // Best URL: prefer APP_URLS (has fallbacks), then extracted URLs
+    const ghUrl = (a.urls||[]).find(u => u.includes('github.com'));
+    a.url = APP_URLS[key] || ghUrl || (a.urls||[])[0] || null;
   }});
   return appMap;
 }}
@@ -999,6 +1213,33 @@ function renderEntityChips() {{
   }});
 }}
 
+function renderPlatformChips() {{
+  const chips = document.getElementById('platform-chips');
+  const appMap = buildAppMap();
+  const allApps = Object.values(appMap);
+  const knownPlats = ['web','ios','android','desktop','server'];
+  const platLabels = {{web:'Web',ios:'iOS',android:'Android',desktop:'Desktop',server:'Server'}};
+  const platCounts = {{}};
+  knownPlats.forEach(p => {{ platCounts[p] = 0; }});
+  allApps.forEach(a => (a.platforms||[]).forEach(p => {{ if(platCounts[p]!==undefined) platCounts[p]++; }}));
+  const totalWithPlat = allApps.filter(a => a.platforms && a.platforms.length > 0).length;
+  if(totalWithPlat === 0) {{ chips.innerHTML = ''; return; }}
+  const activePlats = knownPlats.filter(p => platCounts[p] > 0);
+  chips.innerHTML =
+    '<span class="chip'+(activePlatformFilter===null?' active':'')+'" data-plat="all">All</span>' +
+    activePlats.map(p =>
+      '<span class="chip'+(activePlatformFilter===p?' active':'')+'" data-plat="'+p+'">'+platLabels[p]+' <span class="chip-count">'+platCounts[p]+'</span></span>'
+    ).join('');
+  chips.querySelectorAll('.chip').forEach(chip => {{
+    chip.addEventListener('click', () => {{
+      const p = chip.dataset.plat;
+      activePlatformFilter = p === 'all' ? null : p;
+      renderPlatformChips();
+      renderApps(document.getElementById('search').value);
+    }});
+  }});
+}}
+
 function renderApps(filter) {{
   const grid = document.getElementById('app-grid');
   const fl = (filter||'').toLowerCase();
@@ -1008,8 +1249,10 @@ function renderApps(filter) {{
   if(fl) apps = apps.filter(a => a.name.toLowerCase().includes(fl) ||
     a.trackers.some(t => t.title.toLowerCase().includes(fl)));
   if(activeEntityFilter) apps = apps.filter(a => activeEntityFilter === 'r' ? a.isRelay : !a.isRelay);
+  if(activePlatformFilter) apps = apps.filter(a => (a.platforms||[]).includes(activePlatformFilter));
 
   if(appSort === 'trackers') apps.sort((a,b) => b.trackers.length - a.trackers.length);
+  else if(appSort === 'stars') apps.sort((a,b) => (b.stars||0) - (a.stars||0));
   else if(appSort === 'yes') apps.sort((a,b) =>
     b.trackers.reduce((s,t) => s+t.cells.filter(c=>c==='y').length,0) -
     a.trackers.reduce((s,t) => s+t.cells.filter(c=>c==='y').length,0));
@@ -1022,6 +1265,9 @@ function renderApps(filter) {{
     const totalN = a.trackers.reduce((s,t) => s+t.cells.filter(c=>c==='n').length, 0);
     const totalQ = a.trackers.reduce((s,t) => s+t.cells.filter(c=>c==='?').length, 0);
     const relayBadge = a.isRelay ? ' <span class="entity-badge relay">relay</span>' : '';
+    const starsHtml = a.stars > 0 ? '<span class="app-stars">\\u2B50 '+fmtStars(a.stars)+'</span>' : '';
+    const platHtml = (a.platforms||[]).map(p => '<span class="platform-badge">'+esc(p)+'</span>').join('');
+    const repoHtml = a.url ? '<a class="app-repo" href="'+esc(a.url)+'" target="_blank" rel="noopener" onclick="event.stopPropagation()">'+esc(a.url.replace(/^https?:\\/\\//,'').replace(/\\/$/,''))+'</a>' : '';
 
     const rows = a.trackers.slice(0,8).map(t => {{
       const dots = t.cells.slice(0,8).map(c =>
@@ -1032,7 +1278,8 @@ function renderApps(filter) {{
     }}).join('');
 
     return '<div class="app-card" data-app="'+esc(a.name)+'">' +
-      '<div class="app-name">'+esc(a.name)+relayBadge+'</div>' +
+      '<div class="app-name">'+esc(a.name)+relayBadge+starsHtml+platHtml+'</div>' +
+      (repoHtml ? '<div style="margin-bottom:0.3rem">'+repoHtml+'</div>' : '') +
       '<div class="app-meta">'+a.trackers.length+' trackers \\u00b7 '+
       '<span style="color:var(--green)">'+totalY+'\\u2705</span> '+
       '<span style="color:var(--red)">'+totalN+'\\u274c</span> '+
@@ -1312,7 +1559,9 @@ function openDetail(num) {{
   const t = DATA.find(d => d.n === num);
   if(!t) return;
   document.getElementById('detail-title').textContent = '#' + t.n + ' ' + t.t;
+  document.getElementById('detail-repo-link').style.display = 'none';
   document.getElementById('detail-link').href = ISSUE_BASE + t.n;
+  document.getElementById('detail-link').textContent = 'View on GitHub \\u2192';
 
   const clients = t.r.filter(r => r.tp !== 'r');
   const relays = t.r.filter(r => r.tp === 'r');
@@ -1355,7 +1604,16 @@ function openAppDetail(name) {{
   if(!app) return;
 
   const appTypeSuffix = app.isRelay ? ' (Relay)' : '';
-  document.getElementById('detail-title').textContent = app.name + appTypeSuffix + ' — Tracker Details';
+  const starsSuffix = app.stars > 0 ? ' \\u2B50 ' + fmtStars(app.stars) : '';
+  document.getElementById('detail-title').textContent = app.name + appTypeSuffix + starsSuffix + ' — Tracker Details';
+  const repoLinkEl = document.getElementById('detail-repo-link');
+  if(app.url) {{
+    repoLinkEl.href = app.url;
+    repoLinkEl.textContent = '\\u2197 ' + app.url.replace(/^https?:\\/\\//,'').replace(/\\/$/,'');
+    repoLinkEl.style.display = '';
+  }} else {{
+    repoLinkEl.style.display = 'none';
+  }}
   document.getElementById('detail-link').href = ISSUE_BASE;
   document.getElementById('detail-link').textContent = 'Browse all issues \\u2192';
 
@@ -1616,10 +1874,93 @@ document.addEventListener('click', function(e) {{
 renderReviewQueue();
 renderTrackers();
 renderEntityChips();
+renderPlatformChips();
 renderApps();
 renderIssueChips();
 renderIssues();
 renderMatrix();
+
+// ── Stars Chart ──
+let starsChartRendered = false;
+function renderStarsChart() {{
+  if(starsChartRendered) return;
+  starsChartRendered = true;
+  const appMap = buildAppMap();
+  const entries = Object.values(appMap)
+    .filter(a => a.stars > 0)
+    .sort((a,b) => b.stars - a.stars);
+  if(!entries.length) {{
+    document.getElementById('stars-chart').parentElement.innerHTML =
+      '<div class="empty-state">No GitHub star data available</div>';
+    return;
+  }}
+  const labels = entries.map(a => a.name);
+  const data = entries.map(a => a.stars);
+  const colors = entries.map(a => a.isRelay ? 'rgba(0,188,212,0.7)' : 'rgba(88,166,255,0.7)');
+  const borderColors = entries.map(a => a.isRelay ? '#00bcd4' : '#58a6ff');
+
+  // Set dynamic height based on number of entries
+  const chartHeight = Math.max(400, entries.length * 22);
+  document.getElementById('stars-chart-wrap').style.height = chartHeight + 'px';
+
+  const script = document.createElement('script');
+  script.src = 'https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js';
+  script.onload = function() {{
+    const ctx = document.getElementById('stars-chart').getContext('2d');
+    new Chart(ctx, {{
+      type: 'bar',
+      data: {{
+        labels: labels,
+        datasets: [{{
+          label: 'GitHub Stars',
+          data: data,
+          backgroundColor: colors,
+          borderColor: borderColors,
+          borderWidth: 1
+        }}]
+      }},
+      options: {{
+        responsive: true,
+        maintainAspectRatio: false,
+        indexAxis: 'y',
+        plugins: {{
+          legend: {{ display: false }},
+          tooltip: {{
+            callbacks: {{
+              label: function(ctx) {{ return ctx.raw.toLocaleString() + ' stars'; }}
+            }}
+          }}
+        }},
+        scales: {{
+          x: {{
+            type: 'logarithmic',
+            title: {{ display: true, text: 'Stars (log scale)', color: '#8b949e' }},
+            grid: {{ color: 'rgba(48,54,61,0.5)' }},
+            ticks: {{ color: '#8b949e' }}
+          }},
+          y: {{
+            grid: {{ display: false }},
+            ticks: {{ color: '#e6edf3', font: {{ size: 11 }} }}
+          }}
+        }}
+      }}
+    }});
+
+    // Summary stats
+    const total = data.reduce((s,v) => s+v, 0);
+    const median = data[Math.floor(data.length/2)];
+    const top5 = entries.slice(0,5).map(a => a.name + ' (' + fmtStars(a.stars) + ')').join(', ');
+    document.getElementById('stars-summary').innerHTML =
+      '<strong>'+entries.length+'</strong> repos with star data \\u00b7 ' +
+      '<strong>'+fmtStars(total)+'</strong> total stars \\u00b7 ' +
+      'Median: <strong>'+fmtStars(median)+'</strong> \\u00b7 ' +
+      'Top 5: '+top5;
+  }};
+  document.head.appendChild(script);
+}}
+
+// Render stars chart when tab is clicked
+document.querySelector('.tab[data-tab="stars"]').addEventListener('click', renderStarsChart);
 </script>
 </body>
 </html>'''
@@ -1650,7 +1991,13 @@ def main():
     issues = fetch_issues()
     trackers, non_trackers = process_issues(issues)
     review_queue = load_review_queue()
-    html = render_dashboard(trackers, non_trackers, review_queue)
+
+    # Collect app URLs, fetch stars, gather platforms
+    app_urls = collect_app_urls(trackers)
+    app_stars = fetch_github_stars(app_urls)
+
+    html = render_dashboard(trackers, non_trackers, review_queue,
+                            app_urls, app_stars)
     write_output(html)
     print("Done!")
 
