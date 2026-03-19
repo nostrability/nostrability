@@ -398,6 +398,7 @@ def process_issues(issues):
                     "l": [l for l in labels if l != "positive-interop"][:6],
                     "h": headers[1:],  # skip app column
                     "r": rows,
+                    "u": issue.get("updatedAt", ""),
                 })
             else:
                 print(f"  WARNING: Tracker #{issue['number']} has no parseable table")
@@ -408,6 +409,7 @@ def process_issues(issues):
                     "l": [l for l in labels if l != "positive-interop"][:6],
                     "h": [],
                     "r": [],
+                    "u": issue.get("updatedAt", ""),
                 })
         else:
             non_trackers.append({
@@ -842,7 +844,7 @@ function esc(s) {{ const d = document.createElement('div'); d.textContent = s; r
 // ── NIP helpers ──
 function nipUrl(label) {{
   const m = label.match(/nip[-\s](\d+)/i);
-  return m ? 'https://nips.nostr.com/'+parseInt(m[1],10) : null;
+  return m ? 'https://github.com/nostr-protocol/nips/blob/master/'+m[1].padStart(2,'0')+'.md' : null;
 }}
 function labelTag(l) {{
   let cls = 'label-tag';
@@ -856,6 +858,21 @@ function labelTag(l) {{
     if(url) return '<a class="'+cls+'" href="'+url+'" target="_blank" rel="noopener" onclick="event.stopPropagation()">'+inner+'</a>';
   }}
   return '<span class="'+cls+'">'+inner+'</span>';
+}}
+
+// ── Time helpers ──
+function timeAgo(iso) {{
+  if(!iso) return '';
+  const diff = Date.now() - new Date(iso).getTime();
+  const mins = Math.floor(diff/60000);
+  if(mins < 60) return mins+'m ago';
+  const hrs = Math.floor(mins/60);
+  if(hrs < 24) return hrs+'h ago';
+  const days = Math.floor(hrs/24);
+  if(days < 30) return days+'d ago';
+  const months = Math.floor(days/30);
+  if(months < 12) return months+'mo ago';
+  return Math.floor(months/12)+'y ago';
 }}
 
 // ── Tracker Rendering ──
@@ -891,7 +908,9 @@ function renderTrackers(filter) {{
       '<div class="bar-unk" style="width:'+(q/total*100)+'%"></div>' +
       '<div class="bar-other" style="width:'+(p/total*100)+'%"></div>' +
       '</div>' +
-      '<div class="bar-stats"><span class="g">'+y+' \\u2705</span><span class="r">'+n+' \\u274c</span><span class="y">'+q+' ?</span></div>' +
+      '<div class="bar-stats"><span class="g">'+y+' \\u2705</span><span class="r">'+n+' \\u274c</span><span class="y">'+q+' ?</span>' +
+      (t.u ? '<span style="margin-left:auto">'+timeAgo(t.u)+'</span>' : '') +
+      '</div>' +
       '</div>';
   }}).join('');
 }}
@@ -1341,7 +1360,7 @@ function openNipOverlay() {{
   }});
   list.innerHTML = sorted.map(nip => {{
     const num = parseInt(nip.replace(/\D/g,''))||0;
-    const url = 'https://nips.nostr.com/'+num;
+    const url = 'https://github.com/nostr-protocol/nips/blob/master/'+String(num).padStart(2,'0')+'.md';
     const count = nipTrackerCount[nip] || 0;
     const countBadge = count > 0 ? ' <span style="color:var(--text2);font-size:0.75rem">('+count+' trackers)</span>' : '';
     return '<div style="margin-bottom:0.5rem;break-inside:avoid"><a href="'+url+'" target="_blank" rel="noopener" style="color:var(--accent);text-decoration:none;font-weight:600">NIP-'+num+'</a>'+countBadge+'</div>';
