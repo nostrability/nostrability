@@ -2139,13 +2139,13 @@ def diff_trackers(trackers, prev_state):
 
         if not prev:
             # New tracker
-            if t["r"]:
-                changelog.append({
-                    "date": t.get("u", now_iso),
-                    "issue": t["n"],
-                    "title": title,
-                    "detail": f"New tracker with {len(t['r'])} implementations",
-                })
+            detail = f"New tracker with {len(t['r'])} implementations" if t["r"] else "New tracker"
+            changelog.append({
+                "date": t.get("u", now_iso),
+                "issue": t["n"],
+                "title": title,
+                "detail": detail,
+            })
             continue
 
         prev_apps = prev.get("apps", {})
