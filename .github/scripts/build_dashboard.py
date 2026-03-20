@@ -91,6 +91,16 @@ KNOWN_RELAYS = {
     "nostr-rs-relay", "relay.nostr.watch", "relaypag.es", "monitorlizard.nostr1.com",
 }
 
+KNOWN_SDKS = {
+    "ndk", "ndk (sdk)", "rust-nostr", "go-nostr", "nostr-tools", "applesauce",
+    "applesauce sdk", "welshman", "nak", "nostril", "nostrdb", "snstr",
+    "purplebase", "rx-nostr", "nostrify", "nostr-ruby", "mdk", "noscrypt",
+    "vector sdk", "nostr-dart", "marmot-ts", "whitenoise-rs", "quartz",
+    "nostrphp", "dart ndk", "ndk-wallet", "ndk-mobile",
+    "nostr mcp server", "bugstr", "rely", "nonboard",
+    "nostr signer capacitor plugin", "aedile",
+}
+
 # NIPs with the `relay` tag (PR #2173) — these require/suggest relay implementation
 RELAY_TAGGED_NIPS = {1, 4, 9, 11, 13, 17, 29, 40, 42, 43, 45, 50, 59, 62, 66, 70, 77}
 
@@ -310,12 +320,11 @@ def _detect_section_type(lines, table_line_idx, first_col_header):
 
 
 def _classify_row_type(name, table_type):
-    """Classify a row as relay ("r") or client ("c").
-
-    If table_type is known ("r"/"c"), use it.
-    Otherwise check KNOWN_RELAYS. Default to "c".
-    """
-    if table_type in ("r", "c"):
+    """Classify a row as relay ("r"), SDK ("s"), or client ("c")."""
+    # SDKs override table type (they appear in "app" tables)
+    if name.lower().strip() in KNOWN_SDKS:
+        return "s"
+    if table_type in ("r", "c", "s"):
         return table_type
     if name.lower().strip() in KNOWN_RELAYS:
         return "r"
@@ -640,7 +649,7 @@ def process_issues(issues):
 # ── HTML Generation ───────────────────────────────────────────────────────────
 
 def render_dashboard(trackers, non_trackers, review_queue=None,
-                     app_urls=None, app_stars=None):
+                     app_urls=None, app_stars=None, changelog=None):
     """Generate the full self-contained HTML dashboard."""
     build_time = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
 
@@ -658,6 +667,7 @@ def render_dashboard(trackers, non_trackers, review_queue=None,
     urls_json = json.dumps(app_urls or {}, separators=(',', ':'))
     stars_json = json.dumps(app_stars or {}, separators=(',', ':'))
     platforms_json = json.dumps(APP_PLATFORMS, separators=(',', ':'))
+    changelog_json = json.dumps(changelog or [], separators=(',', ':'))
 
     return f'''<!DOCTYPE html>
 <html lang="en">
@@ -665,6 +675,7 @@ def render_dashboard(trackers, non_trackers, review_queue=None,
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Nostrability — Interoperability Dashboard</title>
+<link rel="alternate" type="application/atom+xml" title="Nostrability Updates" href="feed.xml" />
 <style>
   :root {{
     --bg: #0d1117; --surface: #161b22; --surface2: #21262d; --border: #30363d;
@@ -908,6 +919,21 @@ def render_dashboard(trackers, non_trackers, review_queue=None,
     z-index: 199; }}
   .review-scrim.open {{ display: block; }}
 
+  /* Recency badges */
+  .recent-badge {{ display: inline-block; font-size: 0.6rem; padding: 0.1rem 0.4rem; border-radius: 999px;
+    background: rgba(63,185,80,0.15); color: var(--green); font-weight: 700; margin-left: 0.3rem;
+    letter-spacing: 0.03em; }}
+
+  /* What's New tab */
+  .whats-new-timeline {{ max-width: 800px; }}
+  .wn-item {{ display: flex; gap: 1rem; padding: 1rem 0; border-bottom: 1px solid var(--border); }}
+  .wn-date {{ min-width: 80px; color: var(--text2); font-size: 0.8rem; white-space: nowrap; padding-top: 0.1rem; }}
+  .wn-body {{ flex: 1; }}
+  .wn-title {{ font-weight: 600; font-size: 0.9rem; margin-bottom: 0.25rem; cursor: pointer; }}
+  .wn-title:hover {{ color: var(--accent); }}
+  .wn-detail {{ color: var(--text2); font-size: 0.8rem; }}
+  .wn-period-chips {{ display: flex; gap: 0.5rem; margin-bottom: 1.5rem; }}
+
   @media (max-width: 600px) {{
     .tracker-grid, .app-grid, .issue-grid {{ grid-template-columns: 1fr; }}
     .stats {{ gap: 0.5rem; }}
@@ -932,6 +958,7 @@ def render_dashboard(trackers, non_trackers, review_queue=None,
     <div class="tab" data-tab="issues">Issues <span class="tab-count" id="tc-issues"></span></div>
     <div class="tab" data-tab="matrix">Matrix</div>
     <div class="tab" data-tab="stars">Stars</div>
+    <div class="tab" data-tab="whats-new">What's New</div>
   </div>
 
   <div class="search-bar">
@@ -975,6 +1002,16 @@ def render_dashboard(trackers, non_trackers, review_queue=None,
       <div id="stars-chart-wrap" style="position:relative"><canvas id="stars-chart"></canvas></div>
       <div id="stars-summary" style="margin-top:1rem;font-size:0.8rem;color:var(--text2)"></div>
     </div>
+  </div>
+
+  <div class="panel" id="p-whats-new" style="padding-bottom:12rem">
+    <div class="wn-period-chips" id="wn-chips"></div>
+    <div class="whats-new-timeline" id="whats-new-timeline"></div>
+    <p style="margin-top:1.5rem;font-size:0.8rem;color:var(--text2)">
+      <a href="feed.xml" style="color:var(--accent);text-decoration:none">&#x1F4E1; Atom feed</a> &mdash;
+      subscribe for updates in your feed reader or bridge to Nostr via
+      <a href="https://github.com/Asone/nostrss" style="color:var(--accent);text-decoration:none" target="_blank" rel="noopener">nostrss</a>
+    </p>
   </div>
 </div>
 
@@ -1028,11 +1065,14 @@ DATA.forEach(t => t.r.forEach(r => Object.values(r.c).forEach(v => {{
 }})));
 const clientSet = new Set();
 const relaySet = new Set();
+const sdkSet = new Set();
 DATA.forEach(t => t.r.forEach(r => {{
   const key = r.a.toLowerCase();
-  if(r.tp === 'r') relaySet.add(key); else clientSet.add(key);
+  if(r.tp === 'r') relaySet.add(key);
+  else if(r.tp === 's') sdkSet.add(key);
+  else clientSet.add(key);
 }}));
-const appSet = new Set([...clientSet, ...relaySet]);
+const appSet = new Set([...clientSet, ...relaySet, ...sdkSet]);
 
 // Count unique NIPs and kinds across trackers
 const nipSet = new Set();
@@ -1054,6 +1094,9 @@ let statsHtml =
   '<div class="stat purple"><div class="num">'+clientSet.size+'</div><div class="label">Clients</div></div>';
 if(relaySet.size > 0) {{
   statsHtml += '<div class="stat cyan"><div class="num">'+relaySet.size+'</div><div class="label">Relays</div></div>';
+}}
+if(sdkSet.size > 0) {{
+  statsHtml += '<div class="stat"><div class="num" style="color:#f0883e">'+sdkSet.size+'</div><div class="label">SDKs</div></div>';
 }}
 statsHtml +=
   '<div class="stat green"><div class="num">'+sYes+'</div><div class="label">Verified</div></div>' +
@@ -1150,9 +1193,12 @@ function renderTrackers(filter) {{
     const countLabel = nR > 0 ? nC+' apps, '+nR+' relays' : t.r.length+' apps';
     const rnBadge = t.rn ? '<span class="relay-nip-badge">relay NIP</span>' : '';
     const rnGap = (t.rn && nR === 0 && t.r.length > 0) ? '<span class="relay-gap">0 relay rows</span>' : '';
+    const recentMs = 7*24*60*60*1000;
+    const isRecent = t.u && (Date.now() - new Date(t.u).getTime()) < recentMs;
+    const recentBadge = isRecent ? ' <span class="recent-badge">UPDATED</span>' : '';
     return '<div class="tracker-card" onclick="openDetail('+t.n+')">' +
       '<div class="card-header"><span class="card-title">'+title+rnBadge+rnGap+'</span>' +
-      '<span class="card-num">#'+t.n+' \\u00b7 '+countLabel+'</span></div>' +
+      '<span class="card-num">'+recentBadge+'#'+t.n+' \\u00b7 '+countLabel+'</span></div>' +
       '<div class="card-labels">'+labels+'</div>' +
       '<div class="bar-container">' +
       '<div class="bar-yes" style="width:'+(y/total*100)+'%"></div>' +
@@ -1981,19 +2027,247 @@ function renderStarsChart() {{
 
 // Render stars chart when tab is clicked
 document.querySelector('.tab[data-tab="stars"]').addEventListener('click', renderStarsChart);
+
+// ── What's New ──
+const CHANGELOG = {changelog_json};
+
+let wnPeriod = 30; // days
+function renderWhatsNew() {{
+  const chips = document.getElementById('wn-chips');
+  const timeline = document.getElementById('whats-new-timeline');
+  const periods = [7, 14, 30, 90];
+  chips.innerHTML = periods.map(d =>
+    '<span class="chip'+(wnPeriod===d?' active':'')+'" data-wn-period="'+d+'">'+d+' days</span>'
+  ).join('');
+  chips.querySelectorAll('.chip').forEach(chip => {{
+    chip.addEventListener('click', () => {{
+      wnPeriod = parseInt(chip.dataset.wnPeriod);
+      renderWhatsNew();
+    }});
+  }});
+
+  const cutoff = Date.now() - wnPeriod*24*60*60*1000;
+
+  // Combine changelog entries with tracker updatedAt fallback
+  let items = [];
+
+  // Add changelog diff entries (from state comparison)
+  CHANGELOG.forEach(e => {{
+    const ts = new Date(e.date).getTime();
+    if(ts >= cutoff) items.push({{ts, date: e.date, title: e.title, detail: e.detail, num: e.issue}});
+  }});
+
+  // Add tracker updatedAt entries not already covered by changelog
+  const changelogIssues = new Set(CHANGELOG.map(e => e.issue));
+  DATA.forEach(t => {{
+    if(changelogIssues.has(t.n)) return;
+    if(!t.u) return;
+    const ts = new Date(t.u).getTime();
+    if(ts >= cutoff) {{
+      const title = t.t.replace(/positive interoperability( tracker)?/gi,'').replace(/tracker/gi,'').trim();
+      const appCount = t.r.length;
+      items.push({{ts, date: t.u, title: title, detail: appCount+' implementations tracked', num: t.n}});
+    }}
+  }});
+
+  items.sort((a,b) => b.ts - a.ts);
+
+  if(!items.length) {{
+    timeline.innerHTML = '<div class="empty-state">No updates in the last '+wnPeriod+' days</div>';
+    return;
+  }}
+
+  timeline.innerHTML = '<div style="color:var(--text2);font-size:0.8rem;margin-bottom:1rem">'+items.length+' updates in the last '+wnPeriod+' days</div>' + items.map(e => {{
+    const d = new Date(e.date);
+    const dateStr = d.toLocaleDateString('en-US', {{month:'short', day:'numeric'}});
+    return '<div class="wn-item">' +
+      '<div class="wn-date">'+dateStr+'</div>' +
+      '<div class="wn-body">' +
+      '<a class="wn-title" href="'+ISSUE_BASE+e.num+'" target="_blank" rel="noopener" style="display:block;color:inherit;text-decoration:none">'+esc(e.title)+' <span style="color:var(--text2);font-size:0.75rem">#'+e.num+'</span></a>' +
+      '<div class="wn-detail">'+esc(e.detail)+'</div>' +
+      '</div></div>';
+  }}).join('') + '<div style="text-align:center;color:var(--text2);font-size:0.8rem;padding:2rem 0;border-top:1px solid var(--border);margin-top:0.5rem">End of updates \\u00b7 showing '+items.length+' of '+DATA.length+' trackers</div>';
+}}
+document.querySelector('.tab[data-tab="whats-new"]').addEventListener('click', renderWhatsNew);
 </script>
 </body>
 </html>'''
 
 
+# ── State Diffing (changelog) ─────────────────────────────────────────────────
+
+STATE_PATH = os.path.join(os.path.dirname(__file__), "prev_state.json")
+
+def load_prev_state():
+    """Load previous tracker state for diffing."""
+    if os.path.exists(STATE_PATH):
+        with open(STATE_PATH, encoding="utf-8") as f:
+            return json.load(f)
+    return {}
+
+
+def save_state(trackers):
+    """Save current tracker state for next build's diff."""
+    state = {}
+    for t in trackers:
+        apps = {}
+        for r in t.get("r", []):
+            apps[r["a"].lower()] = {
+                "name": r["a"],
+                "cells": r["c"],
+            }
+        state[str(t["n"])] = {
+            "title": t["t"],
+            "apps": apps,
+            "updatedAt": t.get("u", ""),
+        }
+    with open(STATE_PATH, "w", encoding="utf-8") as f:
+        json.dump(state, f, separators=(",", ":"))
+    print(f"Saved state for {len(state)} trackers to {STATE_PATH}")
+
+
+def diff_trackers(trackers, prev_state):
+    """Compare current trackers against previous state. Returns changelog entries."""
+    changelog = []
+    now_iso = datetime.now(timezone.utc).isoformat()
+
+    for t in trackers:
+        num = str(t["n"])
+        title = t["t"].replace("Positive Interoperability Tracker", "").replace("positive interoperability tracker", "").replace("Tracker", "").replace("tracker", "").strip()
+        title = re.sub(r'\s+', ' ', title).strip(' -–—:')
+        prev = prev_state.get(num)
+
+        if not prev:
+            # New tracker
+            if t["r"]:
+                changelog.append({
+                    "date": t.get("u", now_iso),
+                    "issue": t["n"],
+                    "title": title,
+                    "detail": f"New tracker with {len(t['r'])} implementations",
+                })
+            continue
+
+        prev_apps = prev.get("apps", {})
+        cur_apps = {r["a"].lower(): r for r in t.get("r", [])}
+
+        # Find new apps added
+        new_apps = [cur_apps[k]["a"] for k in cur_apps if k not in prev_apps]
+
+        # Find status changes
+        changed = []
+        for k in cur_apps:
+            if k not in prev_apps:
+                continue
+            cur_cells = cur_apps[k].get("c", {})
+            prev_cells = prev_apps[k].get("cells", {})
+            for col, val in cur_cells.items():
+                old_val = prev_cells.get(col, "")
+                if val != old_val and val in ("y", "p"):
+                    changed.append(cur_apps[k]["a"])
+                    break
+
+        details = []
+        if new_apps:
+            details.append(f"Added: {', '.join(new_apps[:5])}")
+        if changed:
+            details.append(f"Updated: {', '.join(changed[:5])}")
+
+        if details:
+            changelog.append({
+                "date": t.get("u", now_iso),
+                "issue": t["n"],
+                "title": title,
+                "detail": "; ".join(details),
+            })
+
+    changelog.sort(key=lambda e: e["date"], reverse=True)
+    return changelog
+
+
+# ── Atom Feed Generation ─────────────────────────────────────────────────────
+
+def generate_feed(trackers, changelog):
+    """Generate an Atom feed from tracker updates and changelog."""
+    from xml.sax.saxutils import escape as xml_escape
+
+    now_iso = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    feed_url = f"https://nostrability.github.io/nostrability/feed.xml"
+    site_url = f"https://nostrability.github.io/nostrability/"
+
+    entries_xml = []
+
+    # Changelog entries (specific diffs)
+    seen_issues = set()
+    for entry in changelog[:50]:
+        issue_num = entry["issue"]
+        if issue_num in seen_issues:
+            continue
+        seen_issues.add(issue_num)
+        entry_id = f"tag:nostrability.github.io,2024:issue-{issue_num}-{entry['date'][:10]}"
+        updated = entry["date"]
+        if not updated.endswith("Z") and "+" not in updated:
+            updated = updated.rstrip("Z") + "Z" if "T" in updated else updated + "T00:00:00Z"
+        entries_xml.append(f"""  <entry>
+    <id>{xml_escape(entry_id)}</id>
+    <title>{xml_escape(entry['title'])}</title>
+    <link href="{ISSUE_URL_BASE}{issue_num}" rel="alternate"/>
+    <updated>{xml_escape(updated)}</updated>
+    <summary>{xml_escape(entry['detail'])}</summary>
+  </entry>""")
+
+    # Fallback: recently updated trackers not in changelog
+    for t in sorted(trackers, key=lambda x: x.get("u", ""), reverse=True)[:30]:
+        if t["n"] in seen_issues:
+            continue
+        if not t.get("u"):
+            continue
+        seen_issues.add(t["n"])
+        title = t["t"].replace("Positive Interoperability Tracker", "").replace("Tracker", "").strip()
+        title = re.sub(r'\s+', ' ', title).strip(' -–—:')
+        entry_id = f"tag:nostrability.github.io,2024:issue-{t['n']}-{t['u'][:10]}"
+        updated = t["u"]
+        if not updated.endswith("Z") and "+" not in updated:
+            updated = updated.rstrip("Z") + "Z" if "T" in updated else updated + "T00:00:00Z"
+        entries_xml.append(f"""  <entry>
+    <id>{xml_escape(entry_id)}</id>
+    <title>{xml_escape(title)}</title>
+    <link href="{ISSUE_URL_BASE}{t['n']}" rel="alternate"/>
+    <updated>{xml_escape(updated)}</updated>
+    <summary>{len(t.get('r', []))} implementations tracked</summary>
+  </entry>""")
+
+    feed_xml = f"""<?xml version="1.0" encoding="UTF-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom">
+  <title>Nostrability Updates</title>
+  <subtitle>Nostr app interoperability tracker updates</subtitle>
+  <link href="{site_url}" rel="alternate"/>
+  <link href="{feed_url}" rel="self"/>
+  <id>tag:nostrability.github.io,2024:feed</id>
+  <updated>{now_iso}</updated>
+  <author><name>Nostrability</name></author>
+{chr(10).join(entries_xml)}
+</feed>
+"""
+    return feed_xml
+
+
 # ── Output ────────────────────────────────────────────────────────────────────
 
-def write_output(html):
-    """Write HTML to _site/index.html."""
+def write_output(html, feed_xml=None, changelog=None):
+    """Write HTML and optional feed to _site/."""
     os.makedirs("_site", exist_ok=True)
     with open("_site/index.html", "w", encoding="utf-8") as f:
         f.write(html)
     print("Wrote _site/index.html")
+    if feed_xml:
+        with open("_site/feed.xml", "w", encoding="utf-8") as f:
+            f.write(feed_xml)
+        print("Wrote _site/feed.xml")
+    if changelog:
+        with open("_site/changelog.json", "w", encoding="utf-8") as f:
+            json.dump(changelog, f, separators=(",", ":"))
+        print(f"Wrote _site/changelog.json ({len(changelog)} entries)")
 
 
 def load_review_queue():
@@ -2016,9 +2290,19 @@ def main():
     app_urls = collect_app_urls(trackers)
     app_stars = fetch_github_stars(app_urls)
 
+    # Diff against previous state for changelog
+    prev_state = load_prev_state()
+    changelog = diff_trackers(trackers, prev_state)
+    if changelog:
+        print(f"Generated {len(changelog)} changelog entries")
+    save_state(trackers)
+
+    # Generate Atom feed
+    feed_xml = generate_feed(trackers, changelog)
+
     html = render_dashboard(trackers, non_trackers, review_queue,
-                            app_urls, app_stars)
-    write_output(html)
+                            app_urls, app_stars, changelog)
+    write_output(html, feed_xml, changelog)
     print("Done!")
 
 

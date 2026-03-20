@@ -17,7 +17,7 @@ concurrency:
   cancel-in-progress: true
 
 permissions:
-  contents: read
+  contents: write
   issues: read
   pages: write
   id-token: write
@@ -30,10 +30,30 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - name: Install nak
+        run: |
+          curl -sL https://github.com/fiatjaf/nak/releases/latest/download/nak-linux-amd64 -o /usr/local/bin/nak
+          chmod +x /usr/local/bin/nak
       - name: Build dashboard
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 .github/scripts/build_dashboard.py
+      - name: Publish updates to Nostr
+        if: github.event_name != 'push'
+        env:
+          NOSTRABILITY_NSEC: ${{ secrets.NOSTRABILITY_NSEC }}
+        run: bash .github/scripts/publish_to_nostr.sh
+      - name: Persist state for changelog diffing
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          if git diff --quiet .github/scripts/prev_state.json 2>/dev/null; then
+            echo "No state changes to commit"
+          else
+            git add .github/scripts/prev_state.json
+            git commit -m "chore: update dashboard state for changelog diffing [skip ci]" || true
+            git push || true
+          fi
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v3
         with:
