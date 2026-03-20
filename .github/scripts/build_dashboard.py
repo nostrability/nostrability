@@ -1080,12 +1080,12 @@ const kindSet = new Set();
 DATA.forEach(t => {{
   (t.l || []).forEach(l => {{
     const low = l.toLowerCase();
-    if(low.startsWith('nip-') || low.startsWith('nip ')) nipSet.add(low.replace(/\s+/g,'-'));
+    if(low.startsWith('nip-') || low.startsWith('nip ')) nipSet.add(low.replace(/\\s+/g,'-'));
     if(low.startsWith('kind')) kindSet.add(low);
   }});
 }});
 ISSUES.forEach(i => {{
-  (i.nips || []).forEach(l => nipSet.add(l.toLowerCase().replace(/\s+/g,'-')));
+  (i.nips || []).forEach(l => nipSet.add(l.toLowerCase().replace(/\\s+/g,'-')));
   (i.kinds || []).forEach(l => kindSet.add(l.toLowerCase()));
 }});
 
@@ -1131,13 +1131,13 @@ function esc(s) {{ const d = document.createElement('div'); d.textContent = s; r
 
 // ── NIP helpers ──
 function nipUrl(label) {{
-  const m = label.match(/nip[-\s](\d+)/i);
+  const m = label.match(/nip[-\\s](\\d+)/i);
   return m ? 'https://github.com/nostr-protocol/nips/blob/master/'+m[1].padStart(2,'0')+'.md' : null;
 }}
 function prioritizeLabels(labels, max) {{
   if(!labels || !labels.length) return [];
-  const nips = labels.filter(l => /^nip-\d/.test(l));
-  const rest = labels.filter(l => !/^nip-\d/.test(l) && l !== 'positive-interop' && l !== 'nip');
+  const nips = labels.filter(l => /^nip-\\d/.test(l));
+  const rest = labels.filter(l => !/^nip-\\d/.test(l) && l !== 'positive-interop' && l !== 'nip');
   return nips.concat(rest).slice(0, max);
 }}
 function labelTag(l) {{
@@ -1427,22 +1427,22 @@ function buildMatrixFilters() {{
     // From labels
     (t.l || []).forEach(l => {{
       if(l.toLowerCase().startsWith('nip-') || l.toLowerCase().startsWith('nip ')) {{
-        const key = l.toLowerCase().replace(/\s+/g, '-');
+        const key = l.toLowerCase().replace(/\\s+/g, '-');
         addNip(key, l, t.n);
       }}
     }});
     // Fallback: extract NIP references from title (e.g. "NIP-17 DMs" or "nip 51")
-    const titleMatches = t.t.match(/\bnip[-\s](\d+[a-z0-9]*)\b/gi) || [];
+    const titleMatches = t.t.match(/\\bnip[-\\s](\\d+[a-z0-9]*)\\b/gi) || [];
     titleMatches.forEach(m => {{
-      const key = m.toLowerCase().replace(/\s+/g, '-');
+      const key = m.toLowerCase().replace(/\\s+/g, '-');
       const label = key;  // e.g. "nip-17"
       addNip(key, label, t.n);
     }});
   }});
 
   const nipEntries = Object.entries(nipMap).sort((a,b) => {{
-    const na = parseInt(a[0].replace(/\D/g,''))||999;
-    const nb = parseInt(b[0].replace(/\D/g,''))||999;
+    const na = parseInt(a[0].replace(/\\D/g,''))||999;
+    const nb = parseInt(b[0].replace(/\\D/g,''))||999;
     return na - nb;
   }});
 
@@ -1701,8 +1701,8 @@ document.getElementById('detail-overlay').addEventListener('click', e => {{
 function openNipOverlay() {{
   const list = document.getElementById('nip-list');
   const sorted = [...nipSet].sort((a,b) => {{
-    const na = parseInt(a.replace(/\D/g,''))||999;
-    const nb = parseInt(b.replace(/\D/g,''))||999;
+    const na = parseInt(a.replace(/\\D/g,''))||999;
+    const nb = parseInt(b.replace(/\\D/g,''))||999;
     return na - nb;
   }});
   // Count how many trackers reference each NIP
@@ -1711,13 +1711,13 @@ function openNipOverlay() {{
   DATA.forEach(t => {{
     const tNips = new Set();
     (t.l||[]).forEach(l => {{
-      const low = l.toLowerCase().replace(/\s+/g,'-');
+      const low = l.toLowerCase().replace(/\\s+/g,'-');
       if(low.startsWith('nip-')) tNips.add(low);
     }});
     tNips.forEach(n => {{ if(nipTrackerCount[n] !== undefined) nipTrackerCount[n]++; }});
   }});
   list.innerHTML = sorted.map(nip => {{
-    const num = parseInt(nip.replace(/\D/g,''))||0;
+    const num = parseInt(nip.replace(/\\D/g,''))||0;
     const url = 'https://github.com/nostr-protocol/nips/blob/master/'+String(num).padStart(2,'0')+'.md';
     const count = nipTrackerCount[nip] || 0;
     const countBadge = count > 0 ? ' <span style="color:var(--text2);font-size:0.75rem">('+count+' trackers)</span>' : '';
