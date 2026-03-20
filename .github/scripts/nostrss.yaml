@@ -1,0 +1,29 @@
+# nostrss configuration for nostrability feed -> Nostr bridge
+# See https://github.com/Asone/nostrss
+
+profiles:
+  - id: nostrability
+    secret_key: "${NOSTRABILITY_NSEC}"
+    relays:
+      - wss://relay.damus.io
+      - wss://nos.lol
+      - wss://relay.ditto.pub
+    pow_difficulty: 0
+
+feeds:
+  - id: nostrability-updates
+    url: https://nostrability.github.io/nostrability/feed.xml
+    profile: nostrability
+    schedule: "0 */6 * * *"  # every 6 hours
+    template: |
+      {{title}}
+
+      {{summary}}
+
+      {{link}}
+
+      #nostrability #nostr #interoperability
+    tags:
+      - ["t", "nostrability"]
+      - ["t", "nostr"]
+      - ["t", "interoperability"]

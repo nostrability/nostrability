@@ -1,0 +1,220 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom">
+  <title>Nostrability Updates</title>
+  <subtitle>Nostr app interoperability tracker updates</subtitle>
+  <link href="https://nostrability.github.io/nostrability/" rel="alternate"/>
+  <link href="https://nostrability.github.io/nostrability/feed.xml" rel="self"/>
+  <id>tag:nostrability.github.io,2024:feed</id>
+  <updated>2026-03-20T13:24:45Z</updated>
+  <author><name>Nostrability</name></author>
+  <entry>
+    <id>tag:nostrability.github.io,2024:issue-287-2026-03-20</id>
+    <title>Static Websites [nsite]</title>
+    <link href="https://github.com/nostrability/nostrability/issues/287" rel="alternate"/>
+    <updated>2026-03-20T11:19:19Z</updated>
+    <summary>14 implementations tracked</summary>
+  </entry>
+  <entry>
+    <id>tag:nostrability.github.io,2024:issue-286-2026-03-20</id>
+    <title>Private Note Storage [NIP-PNS]</title>
+    <link href="https://github.com/nostrability/nostrability/issues/286" rel="alternate"/>
+    <updated>2026-03-20T10:30:17Z</updated>
+    <summary>4 implementations tracked</summary>
+  </entry>
+  <entry>
+    <id>tag:nostrability.github.io,2024:issue-169-2026-03-20</id>
+    <title>Direct Messaging (DMs)</title>
+    <link href="https://github.com/nostrability/nostrability/issues/169" rel="alternate"/>
+    <updated>2026-03-20T01:09:37Z</updated>
+    <summary>40 implementations tracked</summary>
+  </entry>
+  <entry>
+    <id>tag:nostrability.github.io,2024:issue-277-2026-03-19</id>
+    <title>Software Release Discovery via Nostr (NIP-94 kind 1063)</title>
+    <link href="https://github.com/nostrability/nostrability/issues/277" rel="alternate"/>
+    <updated>2026-03-19T23:37:24Z</updated>
+    <summary>3 implementations tracked</summary>
+  </entry>
+  <entry>
+    <id>tag:nostrability.github.io,2024:issue-77-2026-03-19</id>
+    <title>Nostr wallet connect [NIP-47] NWC</title>
+    <link href="https://github.com/nostrability/nostrability/issues/77" rel="alternate"/>
+    <updated>2026-03-19T19:43:59Z</updated>
+    <summary>39 implementations tracked</summary>
+  </entry>
+  <entry>
+    <id>tag:nostrability.github.io,2024:issue-93-2026-03-19</id>
+    <title>Relay based groups [NIP-29]</title>
+    <link href="https://github.com/nostrability/nostrability/issues/93" rel="alternate"/>
+    <updated>2026-03-19T18:57:42Z</updated>
+    <summary>13 implementations tracked</summary>
+  </entry>
+  <entry>
+    <id>tag:nostrability.github.io,2024:issue-257-2026-03-19</id>
+    <title>Reactions NIP-25 kind-7</title>
+    <link href="https://github.com/nostrability/nostrability/issues/257" rel="alternate"/>
+    <updated>2026-03-19T18:30:08Z</updated>
+    <summary>27 implementations tracked</summary>
+  </entry>
+  <entry>
+    <id>tag:nostrability.github.io,2024:issue-251-2026-03-19</id>
+    <title>arbitrary custom app data [NIP-78]</title>
+    <link href="https://github.com/nostrability/nostrability/issues/251" rel="alternate"/>
+    <updated>2026-03-19T18:30:06Z</updated>
+    <summary>12 implementations tracked</summary>
+  </entry>
+  <entry>
+    <id>tag:nostrability.github.io,2024:issue-237-2026-03-19</id>
+    <title>NIP-27 Text Note References</title>
+    <link href="https://github.com/nostrability/nostrability/issues/237" rel="alternate"/>
+    <updated>2026-03-19T18:30:04Z</updated>
+    <summary>24 implementations tracked</summary>
+  </entry>
+  <entry>
+    <id>tag:nostrability.github.io,2024:issue-236-2026-03-19</id>
+    <title>nip-54 wiki</title>
+    <link href="https://github.com/nostrability/nostrability/issues/236" rel="alternate"/>
+    <updated>2026-03-19T18:30:02Z</updated>
+    <summary>11 implementations tracked</summary>
+  </entry>
+  <entry>
+    <id>tag:nostrability.github.io,2024:issue-232-2026-03-19</id>
+    <title>NIP-87 ecash mint discoverability tracker</title>
+    <link href="https://github.com/nostrability/nostrability/issues/232" rel="alternate"/>
+    <updated>2026-03-19T18:30:01Z</updated>
+    <summary>14 implementations tracked</summary>
+  </entry>
+  <entry>
+    <id>tag:nostrability.github.io,2024:issue-211-2026-03-19</id>
+    <title>Expiration Timestamp [NIP-40]</title>
+    <link href="https://github.com/nostrability/nostrability/issues/211" rel="alternate"/>
+    <updated>2026-03-19T18:29:59Z</updated>
+    <summary>12 implementations tracked</summary>
+  </entry>
+  <entry>
+    <id>tag:nostrability.github.io,2024:issue-192-2026-03-19</id>
+    <title>Blossom Server [BUD-01]</title>
+    <link href="https://github.com/nostrability/nostrability/issues/192" rel="alternate"/>
+    <updated>2026-03-19T18:29:56Z</updated>
+    <summary>18 implementations tracked</summary>
+  </entry>
+  <entry>
+    <id>tag:nostrability.github.io,2024:issue-156-2026-03-19</id>
+    <title>Zaps [NIP-57]</title>
+    <link href="https://github.com/nostrability/nostrability/issues/156" rel="alternate"/>
+    <updated>2026-03-19T18:29:52Z</updated>
+    <summary>27 implementations tracked</summary>
+  </entry>
+  <entry>
+    <id>tag:nostrability.github.io,2024:issue-144-2026-03-19</id>
+    <title>Nostr address [NIP-05]</title>
+    <link href="https://github.com/nostrability/nostrability/issues/144" rel="alternate"/>
+    <updated>2026-03-19T18:29:51Z</updated>
+    <summary>27 implementations tracked</summary>
+  </entry>
+  <entry>
+    <id>tag:nostrability.github.io,2024:issue-140-2026-03-19</id>
+    <title>http auth [NIP-98]</title>
+    <link href="https://github.com/nostrability/nostrability/issues/140" rel="alternate"/>
+    <updated>2026-03-19T18:29:49Z</updated>
+    <summary>15 implementations tracked</summary>
+  </entry>
+  <entry>
+    <id>tag:nostrability.github.io,2024:issue-133-2026-03-19</id>
+    <title>imeta/media attachments [NIP-92]</title>
+    <link href="https://github.com/nostrability/nostrability/issues/133" rel="alternate"/>
+    <updated>2026-03-19T18:29:47Z</updated>
+    <summary>18 implementations tracked</summary>
+  </entry>
+  <entry>
+    <id>tag:nostrability.github.io,2024:issue-132-2026-03-19</id>
+    <title>User-Defined Custom Profile Fields [NIP-24]</title>
+    <link href="https://github.com/nostrability/nostrability/issues/132" rel="alternate"/>
+    <updated>2026-03-19T18:29:45Z</updated>
+    <summary>5 implementations tracked</summary>
+  </entry>
+  <entry>
+    <id>tag:nostrability.github.io,2024:issue-130-2026-03-19</id>
+    <title>Picture First Feeds NIP-68</title>
+    <link href="https://github.com/nostrability/nostrability/issues/130" rel="alternate"/>
+    <updated>2026-03-19T18:29:43Z</updated>
+    <summary>17 implementations tracked</summary>
+  </entry>
+  <entry>
+    <id>tag:nostrability.github.io,2024:issue-128-2026-03-19</id>
+    <title>Protected events [NIP-70]</title>
+    <link href="https://github.com/nostrability/nostrability/issues/128" rel="alternate"/>
+    <updated>2026-03-19T18:29:41Z</updated>
+    <summary>16 implementations tracked</summary>
+  </entry>
+  <entry>
+    <id>tag:nostrability.github.io,2024:issue-126-2026-03-19</id>
+    <title>DVM Feeds</title>
+    <link href="https://github.com/nostrability/nostrability/issues/126" rel="alternate"/>
+    <updated>2026-03-19T18:29:40Z</updated>
+    <summary>4 implementations tracked</summary>
+  </entry>
+  <entry>
+    <id>tag:nostrability.github.io,2024:issue-104-2026-03-19</id>
+    <title>p2p sats book [kind 38383;NIP-69]</title>
+    <link href="https://github.com/nostrability/nostrability/issues/104" rel="alternate"/>
+    <updated>2026-03-19T18:29:38Z</updated>
+    <summary>7 implementations tracked</summary>
+  </entry>
+  <entry>
+    <id>tag:nostrability.github.io,2024:issue-100-2026-03-19</id>
+    <title>Android signer [NIP-55]</title>
+    <link href="https://github.com/nostrability/nostrability/issues/100" rel="alternate"/>
+    <updated>2026-03-19T18:29:36Z</updated>
+    <summary>22 implementations tracked</summary>
+  </entry>
+  <entry>
+    <id>tag:nostrability.github.io,2024:issue-97-2026-03-19</id>
+    <title>Long Form Note [NIP-23]</title>
+    <link href="https://github.com/nostrability/nostrability/issues/97" rel="alternate"/>
+    <updated>2026-03-19T18:29:34Z</updated>
+    <summary>30 implementations tracked</summary>
+  </entry>
+  <entry>
+    <id>tag:nostrability.github.io,2024:issue-85-2026-03-19</id>
+    <title>Pinned notes: pinned longform positive interoperability tracker</title>
+    <link href="https://github.com/nostrability/nostrability/issues/85" rel="alternate"/>
+    <updated>2026-03-19T18:29:30Z</updated>
+    <summary>4 implementations tracked</summary>
+  </entry>
+  <entry>
+    <id>tag:nostrability.github.io,2024:issue-82-2026-03-19</id>
+    <title>Lists [NIP-51]</title>
+    <link href="https://github.com/nostrability/nostrability/issues/82" rel="alternate"/>
+    <updated>2026-03-19T18:29:28Z</updated>
+    <summary>28 implementations tracked</summary>
+  </entry>
+  <entry>
+    <id>tag:nostrability.github.io,2024:issue-80-2026-03-19</id>
+    <title>Generic reply (non-kind1) positive interoperability tracker NIP-22 (kind-1111)</title>
+    <link href="https://github.com/nostrability/nostrability/issues/80" rel="alternate"/>
+    <updated>2026-03-19T18:29:27Z</updated>
+    <summary>24 implementations tracked</summary>
+  </entry>
+  <entry>
+    <id>tag:nostrability.github.io,2024:issue-71-2026-03-19</id>
+    <title>NIP-62 Vanish request positive interoperability tracker</title>
+    <link href="https://github.com/nostrability/nostrability/issues/71" rel="alternate"/>
+    <updated>2026-03-19T18:29:22Z</updated>
+    <summary>19 implementations tracked</summary>
+  </entry>
+  <entry>
+    <id>tag:nostrability.github.io,2024:issue-68-2026-03-19</id>
+    <title>Deletion request (positive interoperability) nip-09</title>
+    <link href="https://github.com/nostrability/nostrability/issues/68" rel="alternate"/>
+    <updated>2026-03-19T18:29:21Z</updated>
+    <summary>27 implementations tracked</summary>
+  </entry>
+  <entry>
+    <id>tag:nostrability.github.io,2024:issue-65-2026-03-19</id>
+    <title>Marketplaces (positive interoperability) NIP-99</title>
+    <link href="https://github.com/nostrability/nostrability/issues/65" rel="alternate"/>
+    <updated>2026-03-19T18:29:19Z</updated>
+    <summary>9 implementations tracked</summary>
+  </entry>
+</feed>
