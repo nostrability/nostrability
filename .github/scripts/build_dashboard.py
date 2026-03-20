@@ -667,7 +667,7 @@ def render_dashboard(trackers, non_trackers, review_queue=None,
     urls_json = json.dumps(app_urls or {}, separators=(',', ':'))
     stars_json = json.dumps(app_stars or {}, separators=(',', ':'))
     platforms_json = json.dumps(APP_PLATFORMS, separators=(',', ':'))
-    changelog_json = json.dumps(changelog or [], separators=(',', ':'))
+    changelog_json = json.dumps(changelog or [], separators=(',', ':')).replace('</','<\\/').replace('\u2028','\\u2028').replace('\u2029','\\u2029')
 
     return f'''<!DOCTYPE html>
 <html lang="en">
@@ -2101,8 +2101,11 @@ STATE_PATH = os.path.join(os.path.dirname(__file__), "prev_state.json")
 def load_prev_state():
     """Load previous tracker state for diffing."""
     if os.path.exists(STATE_PATH):
-        with open(STATE_PATH, encoding="utf-8") as f:
-            return json.load(f)
+        try:
+            with open(STATE_PATH, encoding="utf-8") as f:
+                return json.load(f)
+        except (json.JSONDecodeError, ValueError) as e:
+            print(f"  WARNING: Malformed {STATE_PATH}: {e}, starting fresh")
     return {}
 
 
@@ -2163,7 +2166,7 @@ def diff_trackers(trackers, prev_state):
             prev_cells = prev_apps[k].get("cells", {})
             for col, val in cur_cells.items():
                 old_val = prev_cells.get(col, "")
-                if val != old_val and val in ("y", "p"):
+                if val != old_val:
                     changed.append(cur_apps[k]["a"])
                     break
 
@@ -2264,10 +2267,9 @@ def write_output(html, feed_xml=None, changelog=None):
         with open("_site/feed.xml", "w", encoding="utf-8") as f:
             f.write(feed_xml)
         print("Wrote _site/feed.xml")
-    if changelog:
-        with open("_site/changelog.json", "w", encoding="utf-8") as f:
-            json.dump(changelog, f, separators=(",", ":"))
-        print(f"Wrote _site/changelog.json ({len(changelog)} entries)")
+    with open("_site/changelog.json", "w", encoding="utf-8") as f:
+        json.dump(changelog if changelog is not None else [], f, separators=(",", ":"))
+    print(f"Wrote _site/changelog.json ({len(changelog) if changelog else 0} entries)")
 
 
 def load_review_queue():
