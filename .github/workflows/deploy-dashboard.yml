@@ -31,9 +31,14 @@ jobs:
         with:
           python-version: '3.12'
       - name: Install nak
+        env:
+          NAK_VERSION: v0.19.1
+          NAK_SHA256: d1bd618477e4015e2ea0f59b84f5b88952ec816059892de608bfda2dea5865cf
         run: |
-          curl -sL https://github.com/fiatjaf/nak/releases/latest/download/nak-linux-amd64 -o /usr/local/bin/nak
-          chmod +x /usr/local/bin/nak
+          curl -sL "https://github.com/fiatjaf/nak/releases/download/${NAK_VERSION}/nak-${NAK_VERSION}-linux-amd64" -o /tmp/nak
+          echo "${NAK_SHA256}  /tmp/nak" | sha256sum -c -
+          chmod +x /tmp/nak
+          mv /tmp/nak /usr/local/bin/nak
       - name: Build dashboard
         env:
           GH_TOKEN: ${{ github.token }}
@@ -51,8 +56,18 @@ jobs:
             echo "No state changes to commit"
           else
             git add .github/scripts/prev_state.json
-            git commit -m "chore: update dashboard state for changelog diffing [skip ci]" || true
-            git push || true
+            git commit -m "chore: update dashboard state for changelog diffing [skip ci]"
+            for i in 1 2 3; do
+              if git push; then
+                echo "State pushed successfully"
+                exit 0
+              fi
+              echo "Push failed (attempt $i/3), rebasing and retrying..."
+              sleep $((i * 2))
+              git pull --rebase origin "${{ github.ref_name }}"
+            done
+            echo "::error::Failed to push state after 3 attempts"
+            exit 1
           fi
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v3

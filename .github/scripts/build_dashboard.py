@@ -2192,8 +2192,8 @@ def generate_feed(trackers, changelog):
     from xml.sax.saxutils import escape as xml_escape
 
     now_iso = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-    feed_url = f"https://nostrability.github.io/nostrability/feed.xml"
-    site_url = f"https://nostrability.github.io/nostrability/"
+    feed_url = "https://nostrability.github.io/nostrability/feed.xml"
+    site_url = "https://nostrability.github.io/nostrability/"
 
     entries_xml = []
 
