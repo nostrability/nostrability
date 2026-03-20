@@ -22,8 +22,7 @@ feeds:
 
       {{link}}
 
-      #nostrability #nostr #interoperability
+      #nostrability #interop
     tags:
       - ["t", "nostrability"]
-      - ["t", "nostr"]
-      - ["t", "interoperability"]
+      - ["t", "interop"]

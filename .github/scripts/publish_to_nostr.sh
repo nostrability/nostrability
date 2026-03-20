@@ -37,15 +37,14 @@ for entry in entries[:5]:  # max 5 per build to avoid spam
     issue = entry['issue']
     url = f'https://github.com/nostrability/nostrability/issues/{issue}'
 
-    content = f'{title}\n\n{detail}\n\n{url}\n\n#nostrability #nostr #interoperability'
+    content = f'{title}\n\n{detail}\n\n{url}\n\n#nostrability #interop'
 
     cmd = [
         'nak', 'event', '-k', '1',
         '--sec', '${NOSTRABILITY_NSEC}',
         '-c', content,
         '-t', 't=nostrability',
-        '-t', 't=nostr',
-        '-t', 't=interoperability',
+        '-t', 't=interop',
         '-t', f'r={url}',
     ] + '$RELAYS'.split()
 
