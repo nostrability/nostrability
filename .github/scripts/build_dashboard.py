@@ -1238,7 +1238,8 @@ function buildAppMap() {{
   DATA.forEach(t => t.r.forEach(r => {{
     const key = r.a.toLowerCase();
     if(!appMap[key]) appMap[key] = {{name: r.a, trackers: [], relayVotes: 0, clientVotes: 0, sdkVotes: 0, urls: []}};
-    const vals = Object.values(r.c);
+    const INFO_COLS2 = ['caching','comment','...'];
+    const vals = Object.entries(r.c).filter(([k])=>!INFO_COLS2.includes(k.toLowerCase().trim())).map(([,v])=>v);
     appMap[key].trackers.push({{
       n: t.n, title: t.t.replace(/positive interoperability( tracker)?/gi,'').replace(/tracker/gi,'').trim(),
       cells: vals
@@ -1591,7 +1592,9 @@ function renderMatrix() {{
       DATA.forEach((t, idx) => {{
         const row = t.r.find(r => r.a.toLowerCase() === appKey);
         if(!row) {{ html += '<td data-col="'+(idx+1)+'"></td>'; return; }}
-        const vals = Object.values(row.c);
+        const INFO_COLS = ['caching','comment','...'];
+        const entries = Object.entries(row.c).filter(([k])=>!INFO_COLS.includes(k.toLowerCase().trim()));
+        const vals = entries.map(([,v])=>v);
         const y = vals.filter(v=>v==='y').length;
         const n = vals.filter(v=>v==='n').length;
         const q = vals.filter(v=>v==='?').length;
