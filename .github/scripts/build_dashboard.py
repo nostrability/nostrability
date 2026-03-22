@@ -315,8 +315,13 @@ def collect_app_urls(trackers):
     return app_urls
 
 
-def fetch_github_stars(app_urls):
-    """Fetch star counts for apps with GitHub repos. Returns {app_name: count}."""
+def fetch_github_metadata(app_urls):
+    """Fetch star counts and languages for apps with GitHub repos.
+
+    Returns (stars, languages) where:
+      stars = {app_name: count}
+      languages = {app_name: "Language"}
+    """
     # Collect unique repos
     repo_to_apps = {}
     for name, url in app_urls.items():
@@ -327,33 +332,38 @@ def fetch_github_stars(app_urls):
             repo_to_apps[repo].append(name)
 
     if not repo_to_apps:
-        return {}
+        return {}, {}
 
-    print(f"Fetching stars for {len(repo_to_apps)} GitHub repos...")
+    print(f"Fetching metadata for {len(repo_to_apps)} GitHub repos...")
     stars = {}
+    languages = {}
 
     def fetch_one(repo):
         try:
             r = subprocess.run(
-                ["gh", "api", f"repos/{repo}", "--jq", ".stargazers_count"],
+                ["gh", "api", f"repos/{repo}", "--jq", "[.stargazers_count, .language]"],
                 capture_output=True, text=True, timeout=10
             )
-            if r.returncode == 0 and r.stdout.strip().isdigit():
-                return repo, int(r.stdout.strip())
-        except Exception:
-            pass
-        return repo, None
+            if r.returncode == 0:
+                data = json.loads(r.stdout.strip())
+                if isinstance(data, list) and len(data) >= 2:
+                    return repo, data[0], data[1]
+        except Exception as e:
+            print(f"  WARNING: Failed to fetch metadata for {repo}: {e}", file=sys.stderr)
+        return repo, None, None
 
     with ThreadPoolExecutor(max_workers=10) as pool:
         futures = [pool.submit(fetch_one, repo) for repo in repo_to_apps]
         for f in as_completed(futures):
-            repo, count = f.result()
-            if count is not None:
-                for app_name in repo_to_apps[repo]:
+            repo, count, lang = f.result()
+            for app_name in repo_to_apps.get(repo, []):
+                if count is not None:
                     stars[app_name] = count
+                if lang:
+                    languages[app_name] = lang
 
-    print(f"Got stars for {len(stars)} apps")
-    return stars
+    print(f"Got metadata for {len(stars)} apps ({len(languages)} with language)")
+    return stars, languages
 
 
 def _normalize_col_header(raw):
@@ -727,7 +737,7 @@ def process_issues(issues):
 # ── HTML Generation ───────────────────────────────────────────────────────────
 
 def render_dashboard(trackers, non_trackers, review_queue=None,
-                     app_urls=None, app_stars=None, changelog=None):
+                     app_urls=None, app_stars=None, app_langs=None, changelog=None):
     """Generate the full self-contained HTML dashboard."""
     build_time = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
 
@@ -744,6 +754,7 @@ def render_dashboard(trackers, non_trackers, review_queue=None,
     relay_nips_json = json.dumps(sorted(RELAY_TAGGED_NIPS))
     urls_json = json.dumps(app_urls or {}, separators=(',', ':'))
     stars_json = json.dumps(app_stars or {}, separators=(',', ':'))
+    langs_json = json.dumps(app_langs or {}, separators=(',', ':'))
     platforms_json = json.dumps(APP_PLATFORMS, separators=(',', ':'))
     categories_json = json.dumps(APP_CATEGORIES, separators=(',', ':'))
     changelog_json = json.dumps(changelog or [], separators=(',', ':')).replace('</','<\\/').replace('\u2028','\\u2028').replace('\u2029','\\u2029')
@@ -896,6 +907,8 @@ def render_dashboard(trackers, non_trackers, review_queue=None,
   .cat-calendar {{ background: rgba(16,185,129,0.15); color: #34d399; }}
   .cat-blossom {{ background: rgba(244,114,182,0.15); color: #f9a8d4; }}
   .cat-torrents {{ background: rgba(163,163,163,0.15); color: #a3a3a3; }}
+  .lang-badge {{ display: inline-block; font-size: 0.6rem; padding: 0.1rem 0.35rem; border-radius: 999px;
+    background: color-mix(in srgb, var(--accent) 15%, transparent); color: var(--accent); border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent); margin-left: 0.3rem; }}
   .detail-repo-link {{ color: var(--accent); text-decoration: none; font-size: 0.85rem; margin-right: 1rem; }}
   .detail-repo-link:hover {{ text-decoration: underline; }}
   .app-card .app-trackers {{ display: flex; flex-direction: column; gap: 0.3rem; }}
@@ -1154,6 +1167,7 @@ const REVIEW_QUEUE = {review_json};
 const RELAY_NIPS = new Set({relay_nips_json});
 const APP_URLS = {urls_json};
 const APP_STARS = {stars_json};
+const APP_LANGS = {langs_json};
 const APP_PLATFORMS = {platforms_json};
 const APP_CATEGORIES = {categories_json};
 const ISSUE_BASE = "{ISSUE_URL_BASE}";
@@ -1340,6 +1354,7 @@ function buildAppMap() {{
     a.isRelay = a.relayVotes > a.clientVotes;
     const key = a.name.toLowerCase();
     a.stars = APP_STARS[key] || 0;
+    a.lang = APP_LANGS[key] || '';
     a.platforms = APP_PLATFORMS[key] || [];
     a.category = APP_CATEGORIES[key] || null;
     // Best URL: prefer APP_URLS (has fallbacks), then extracted URLs
@@ -1449,6 +1464,7 @@ function renderApps(filter) {{
     const totalQ = a.trackers.reduce((s,t) => s+t.cells.filter(c=>c==='?').length, 0);
     const relayBadge = a.isRelay ? ' <span class="entity-badge relay">relay</span>' : '';
     const starsHtml = a.stars > 0 ? '<span class="app-stars">\\u2B50 '+fmtStars(a.stars)+'</span>' : '';
+    const langHtml = a.lang ? '<span class="lang-badge">'+esc(a.lang)+'</span>' : '';
     const platHtml = (a.platforms||[]).map(p => '<span class="platform-badge">'+esc(p)+'</span>').join('');
     const catCls = a.category ? 'cat-' + a.category.toLowerCase().replace(/\\s+/g, '-') : '';
     const catHtml = a.category ? ' <span class="category-badge '+catCls+'">'+esc(a.category)+'</span>' : '';
@@ -1463,7 +1479,7 @@ function renderApps(filter) {{
     }}).join('');
 
     return '<div class="app-card" data-app="'+esc(a.name)+'">' +
-      '<div class="app-name">'+esc(a.name)+relayBadge+starsHtml+platHtml+catHtml+'</div>' +
+      '<div class="app-name">'+esc(a.name)+relayBadge+starsHtml+langHtml+platHtml+catHtml+'</div>' +
       (repoHtml ? '<div style="margin-bottom:0.3rem">'+repoHtml+'</div>' : '') +
       '<div class="app-meta">'+a.trackers.length+' trackers \\u00b7 '+
       '<span style="color:var(--green)">'+totalY+'\\u2705</span> '+
@@ -2425,7 +2441,7 @@ def main():
 
     # Collect app URLs, fetch stars, gather platforms
     app_urls = collect_app_urls(trackers)
-    app_stars = fetch_github_stars(app_urls)
+    app_stars, app_langs = fetch_github_metadata(app_urls)
 
     # Diff against previous state for changelog
     prev_state = load_prev_state()
@@ -2438,7 +2454,7 @@ def main():
     feed_xml = generate_feed(trackers, changelog)
 
     html = render_dashboard(trackers, non_trackers, review_queue,
-                            app_urls, app_stars, changelog)
+                            app_urls, app_stars, app_langs, changelog)
     write_output(html, feed_xml, changelog)
     print("Done!")
 
