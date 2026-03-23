@@ -1771,17 +1771,19 @@ function openDetail(num) {{
 
   const clients = t.r.filter(r => r.tp !== 'r');
   const relays = t.r.filter(r => r.tp === 'r');
-  const colSpan = t.h.length + 1;
+  const infoCols = ['caching','comment','comments','notes','note'];
+  const visibleH = t.h.filter(h => !infoCols.includes(h.toLowerCase().trim()));
+  const colSpan = visibleH.length + 1;
 
   let html = '<thead><tr><th>App</th>';
-  t.h.forEach(h => html += '<th>'+esc(h)+'</th>');
+  visibleH.forEach(h => html += '<th>'+esc(h)+'</th>');
   html += '</tr></thead><tbody>';
 
   function renderDetailRows(rows) {{
     rows.forEach(r => {{
       const rBadge = r.tp === 'r' ? ' <span class="entity-badge relay">relay</span>' : '';
       html += '<tr><td><strong>'+esc(r.a)+'</strong>'+rBadge+'</td>';
-      t.h.forEach(h => {{
+      visibleH.forEach(h => {{
         const v = r.c[h] || '';
         if(v==='y') html += '<td class="cell-y">\\u2705</td>';
         else if(v==='n') html += '<td class="cell-n">\\u274c</td>';
