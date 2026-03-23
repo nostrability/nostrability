@@ -348,7 +348,10 @@ def fetch_github_metadata(app_urls):
                 data = json.loads(r.stdout.strip())
                 if isinstance(data, list) and len(data) >= 2:
                     return repo, data[0], data[1]
-        except Exception as e:
+                print(f"  WARNING: Unexpected metadata payload for {repo}: {r.stdout.strip()!r}", file=sys.stderr)
+            else:
+                print(f"  WARNING: gh api failed for {repo}: {r.stderr.strip()}", file=sys.stderr)
+        except (json.JSONDecodeError, subprocess.TimeoutExpired) as e:
             print(f"  WARNING: Failed to fetch metadata for {repo}: {e}", file=sys.stderr)
         return repo, None, None
 
