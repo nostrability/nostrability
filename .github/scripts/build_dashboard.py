@@ -2280,10 +2280,11 @@ def save_state(trackers):
     print(f"Saved state for {len(state)} trackers to {STATE_PATH}")
 
 
-def diff_trackers(trackers, prev_state):
+def diff_trackers(trackers, prev_state, app_langs=None):
     """Compare current trackers against previous state. Returns changelog entries."""
     changelog = []
     now_iso = datetime.now(timezone.utc).isoformat()
+    langs = app_langs or {}
 
     for t in trackers:
         num = str(t["n"])
@@ -2292,13 +2293,16 @@ def diff_trackers(trackers, prev_state):
         prev = prev_state.get(num)
 
         if not prev:
-            # New tracker
+            # New tracker — collect languages from all apps
+            app_names = [r["a"] for r in t.get("r", [])]
+            entry_langs = sorted({langs[a.lower()].lower() for a in app_names if langs.get(a.lower())})
             detail = f"New tracker with {len(t['r'])} implementations" if t["r"] else "New tracker"
             changelog.append({
                 "date": t.get("u", now_iso),
                 "issue": t["n"],
                 "title": title,
                 "detail": detail,
+                "langs": entry_langs,
             })
             continue
 
@@ -2328,11 +2332,15 @@ def diff_trackers(trackers, prev_state):
             details.append(f"Updated: {', '.join(changed[:5])}")
 
         if details:
+            # Collect languages for apps mentioned in this entry
+            mentioned = new_apps + changed
+            entry_langs = sorted({langs[a.lower()].lower() for a in mentioned if langs.get(a.lower())})
             changelog.append({
                 "date": t.get("u", now_iso),
                 "issue": t["n"],
                 "title": title,
                 "detail": "; ".join(details),
+                "langs": entry_langs,
             })
 
     changelog.sort(key=lambda e: e["date"], reverse=True)
@@ -2445,7 +2453,7 @@ def main():
 
     # Diff against previous state for changelog
     prev_state = load_prev_state()
-    changelog = diff_trackers(trackers, prev_state)
+    changelog = diff_trackers(trackers, prev_state, app_langs)
     if changelog:
         print(f"Generated {len(changelog)} changelog entries")
     save_state(trackers)
