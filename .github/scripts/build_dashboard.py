@@ -196,6 +196,84 @@ APP_PLATFORMS = {
     "rust-nostr": ["library"],
 }
 
+# App name (lowercase) -> primary category
+APP_CATEGORIES = {
+    # Social — kind-1 microblogging / feed clients
+    "damus": "Social", "amethyst": "Social", "primal": "Social",
+    "primal ios": "Social", "primal android": "Social", "primal web": "Social",
+    "coracle": "Social", "nostrudel": "Social", "gossip": "Social",
+    "snort": "Social", "iris": "Social", "nostur": "Social",
+    "notedeck": "Social", "lume": "Social", "nostrmo": "Social",
+    "jumble": "Social", "nostria": "Social", "nos": "Social",
+    "voyage": "Social", "highlighter": "Social", "grimoire": "Social",
+    "following-space": "Social", "nosotros": "Social", "stacker-news": "Social",
+    "openvibe": "Social", "lumilumi": "Social", "coolr": "Social",
+    "yana": "Social", "ccns": "Social", "divine": "Social",
+    # Publishing — long-form content creation (kind 30023)
+    "habla.news": "Publishing", "habla": "Publishing",
+    "yakihonne": "Publishing", "pareto": "Publishing",
+    "longform": "Publishing", "untype.app": "Publishing",
+    "comet.md": "Publishing", "texstr": "Publishing",
+    "notestack": "Publishing", "zap.cooking": "Publishing",
+    "decentnewsroom": "Publishing", "blogstack": "Publishing",
+    # Portal — read-only web renderers / gateways
+    "njump": "Portal", "notecrumbs": "Portal",
+    "nocomment": "Portal", "mostr": "Portal",
+    # Websites — static site hosting on nostr
+    "nsite": "Websites", "nsyte": "Websites", "npub.pro": "Websites",
+    "npub-pro": "Websites", "nsite-gateway": "Websites",
+    "nsite-cli": "Websites", "nsite-manager": "Websites",
+    # Wiki
+    "wikifreedia": "Wiki", "alexandria": "Wiki",
+    # Messaging — DMs, group chat (NIP-17, NIP-29)
+    "0xchat": "Messaging", "chachi": "Messaging",
+    "flotilla": "Messaging", "flotilla-budabit": "Messaging",
+    "bitchat": "Messaging", "white noise": "Messaging",
+    "keychat": "Messaging", "wisp": "Messaging",
+    "groups-app": "Messaging", "samiz": "Messaging",
+    # Media — photos, video, music
+    "olas": "Media", "fountain": "Media",
+    "animestr": "Media", "photostr": "Media", "pinstr": "Media",
+    "stemstr": "Media", "slidestr": "Media",
+    # Streaming — live video/audio (NIP-53)
+    "zap.stream": "Streaming", "zapstream": "Streaming",
+    "cornychat": "Streaming", "corny.chat": "Streaming",
+    "hivetalk": "Streaming", "nests": "Streaming", "shosho": "Streaming",
+    # Signer — key management (NIP-07/46/55)
+    "amber": "Signer", "nsec.app": "Signer", "nos2x": "Signer",
+    "gooti": "Signer", "nostash": "Signer", "nostria signer": "Signer",
+    "nowser": "Signer", "blockcore wallet": "Signer",
+    "alby": "Signer", "alby-extension": "Signer",
+    # Wallet — Lightning / ecash wallets
+    "alby-go": "Wallet", "alby-hub": "Wallet",
+    "zeus": "Wallet", "coinos": "Wallet",
+    "boardwalkcash": "Wallet", "nutsack": "Wallet",
+    "mutiny": "Wallet", "electrum": "Wallet",
+    "wallet-of-satoshi": "Wallet", "nutscash": "Wallet",
+    # Commerce — marketplaces, P2P trading
+    "shopstr": "Commerce", "mostro": "Commerce",
+    "robosats": "Commerce", "hodlhodl": "Commerce",
+    "peach": "Commerce", "plebeian market": "Commerce",
+    "satshoot": "Commerce",
+    # Dev Tools — git tools (NIP-34), CLI, DVMs
+    "gitworkshop": "Dev Tools", "gitcitadel": "Dev Tools",
+    "ngit": "Dev Tools", "gittr": "Dev Tools", "gitplaza": "Dev Tools",
+    "nak": "Dev Tools", "notebin": "Dev Tools",
+    "nostrdvm": "Dev Tools", "routstr": "Dev Tools",
+    # App Store
+    "zapstore": "App Store",
+    # Search
+    "ants": "Search", "ants.sh": "Search",
+    "nos.today": "Search", "nos-today": "Search",
+    "noogle": "Search", "advanced-nostr-search": "Search",
+    # Calendar — NIP-52
+    "flockstr": "Calendar", "comingle": "Calendar",
+    # Blossom — media servers (NIP-B7)
+    "route96": "Blossom",
+    # Torrents — NIP-35
+    "dtan": "Torrents",
+}
+
 
 def parse_github_repo(url):
     """Extract owner/repo from a GitHub URL, or None."""
@@ -667,6 +745,7 @@ def render_dashboard(trackers, non_trackers, review_queue=None,
     urls_json = json.dumps(app_urls or {}, separators=(',', ':'))
     stars_json = json.dumps(app_stars or {}, separators=(',', ':'))
     platforms_json = json.dumps(APP_PLATFORMS, separators=(',', ':'))
+    categories_json = json.dumps(APP_CATEGORIES, separators=(',', ':'))
     changelog_json = json.dumps(changelog or [], separators=(',', ':')).replace('</','<\\/').replace('\u2028','\\u2028').replace('\u2029','\\u2029')
 
     return f'''<!DOCTYPE html>
@@ -798,6 +877,25 @@ def render_dashboard(trackers, non_trackers, review_queue=None,
   .app-card .app-repo:hover {{ color: var(--accent); text-decoration: underline; }}
   .platform-badge {{ display: inline-block; font-size: 0.6rem; padding: 0.1rem 0.35rem; border-radius: 999px;
     background: var(--surface2); color: var(--text2); border: 1px solid var(--border); margin-left: 0.15rem; }}
+  .category-badge {{ display: inline-block; font-size: 0.6rem; padding: 0.1rem 0.4rem; border-radius: 999px;
+    font-weight: 500; margin-left: 0.15rem; white-space: nowrap; }}
+  .cat-social {{ background: rgba(30,95,138,0.15); color: #5ba3d9; }}
+  .cat-publishing {{ background: rgba(217,119,6,0.15); color: #d4a03a; }}
+  .cat-portal {{ background: rgba(107,114,128,0.15); color: #9ca3af; }}
+  .cat-websites {{ background: rgba(14,165,233,0.15); color: #38bdf8; }}
+  .cat-wiki {{ background: rgba(168,85,247,0.15); color: #c084fc; }}
+  .cat-messaging {{ background: rgba(34,197,94,0.15); color: #4ade80; }}
+  .cat-media {{ background: rgba(236,72,153,0.15); color: #f472b6; }}
+  .cat-streaming {{ background: rgba(239,68,68,0.15); color: #f87171; }}
+  .cat-signer {{ background: rgba(139,92,246,0.15); color: #a78bfa; }}
+  .cat-wallet {{ background: rgba(245,158,11,0.15); color: #fbbf24; }}
+  .cat-commerce {{ background: rgba(249,115,22,0.15); color: #fb923c; }}
+  .cat-dev-tools {{ background: rgba(99,102,241,0.15); color: #818cf8; }}
+  .cat-app-store {{ background: rgba(20,184,166,0.15); color: #2dd4bf; }}
+  .cat-search {{ background: rgba(6,182,212,0.15); color: #22d3ee; }}
+  .cat-calendar {{ background: rgba(16,185,129,0.15); color: #34d399; }}
+  .cat-blossom {{ background: rgba(244,114,182,0.15); color: #f9a8d4; }}
+  .cat-torrents {{ background: rgba(163,163,163,0.15); color: #a3a3a3; }}
   .detail-repo-link {{ color: var(--accent); text-decoration: none; font-size: 0.85rem; margin-right: 1rem; }}
   .detail-repo-link:hover {{ text-decoration: underline; }}
   .app-card .app-trackers {{ display: flex; flex-direction: column; gap: 0.3rem; }}
@@ -972,6 +1070,7 @@ def render_dashboard(trackers, non_trackers, review_queue=None,
 
   <div class="panel" id="p-apps">
     <div class="filter-chips" id="entity-chips"></div>
+    <div class="filter-chips" id="category-chips"></div>
     <div class="filter-chips" id="platform-chips"></div>
     <div class="sort-controls">
       Sort:
@@ -1056,6 +1155,7 @@ const RELAY_NIPS = new Set({relay_nips_json});
 const APP_URLS = {urls_json};
 const APP_STARS = {stars_json};
 const APP_PLATFORMS = {platforms_json};
+const APP_CATEGORIES = {categories_json};
 const ISSUE_BASE = "{ISSUE_URL_BASE}";
 
 // ── Stats ──
@@ -1216,6 +1316,7 @@ function renderTrackers(filter) {{
 // ── App Rendering ──
 let appSort = 'trackers';
 let activeEntityFilter = null; // null = all, 'c' = clients, 'r' = relays
+let activeCategoryFilter = null; // null = all, or category string
 let activePlatformFilter = null; // null = all, 'web', 'ios', 'android', 'desktop', 'server'
 
 function fmtStars(n) {{ if(n>=1000) return (n/1000).toFixed(n>=10000?0:1).replace(/\\.0$/,'')+'k'; return String(n); }}
@@ -1240,6 +1341,7 @@ function buildAppMap() {{
     const key = a.name.toLowerCase();
     a.stars = APP_STARS[key] || 0;
     a.platforms = APP_PLATFORMS[key] || [];
+    a.category = APP_CATEGORIES[key] || null;
     // Best URL: prefer APP_URLS (has fallbacks), then extracted URLs
     const ghUrl = (a.urls||[]).find(u => u.includes('github.com'));
     a.url = APP_URLS[key] || ghUrl || (a.urls||[])[0] || null;
@@ -1294,6 +1396,32 @@ function renderPlatformChips() {{
   }});
 }}
 
+function renderCategoryChips() {{
+  const chips = document.getElementById('category-chips');
+  const appMap = buildAppMap();
+  const allApps = Object.values(appMap);
+  const cats = {{}};
+  allApps.forEach(a => {{ if(a.category) cats[a.category] = (cats[a.category]||0) + 1; }});
+  const sorted = Object.entries(cats).sort((a,b) => b[1] - a[1]);
+  if(sorted.length === 0) {{ chips.innerHTML = ''; return; }}
+  const catClass = c => 'cat-' + c.toLowerCase().replace(/\\s+/g, '-');
+  chips.innerHTML =
+    '<span class="chip'+(activeCategoryFilter===null?' active':'')+'" data-cat="all">All</span>' +
+    sorted.map(([cat, count]) =>
+      '<span class="chip'+(activeCategoryFilter===cat?' active':'')+'" data-cat="'+cat+'">' +
+      '<span class="category-badge '+catClass(cat)+'">'+cat+'</span>' +
+      ' <span class="chip-count">'+count+'</span></span>'
+    ).join('');
+  chips.querySelectorAll('.chip').forEach(chip => {{
+    chip.addEventListener('click', () => {{
+      const c = chip.dataset.cat;
+      activeCategoryFilter = c === 'all' ? null : c;
+      renderCategoryChips();
+      renderApps(document.getElementById('search').value);
+    }});
+  }});
+}}
+
 function renderApps(filter) {{
   const grid = document.getElementById('app-grid');
   const fl = (filter||'').toLowerCase();
@@ -1303,6 +1431,7 @@ function renderApps(filter) {{
   if(fl) apps = apps.filter(a => a.name.toLowerCase().includes(fl) ||
     a.trackers.some(t => t.title.toLowerCase().includes(fl)));
   if(activeEntityFilter) apps = apps.filter(a => activeEntityFilter === 'r' ? a.isRelay : !a.isRelay);
+  if(activeCategoryFilter) apps = apps.filter(a => a.category === activeCategoryFilter);
   if(activePlatformFilter) apps = apps.filter(a => (a.platforms||[]).includes(activePlatformFilter));
 
   if(appSort === 'trackers') apps.sort((a,b) => b.trackers.length - a.trackers.length);
@@ -1321,6 +1450,8 @@ function renderApps(filter) {{
     const relayBadge = a.isRelay ? ' <span class="entity-badge relay">relay</span>' : '';
     const starsHtml = a.stars > 0 ? '<span class="app-stars">\\u2B50 '+fmtStars(a.stars)+'</span>' : '';
     const platHtml = (a.platforms||[]).map(p => '<span class="platform-badge">'+esc(p)+'</span>').join('');
+    const catCls = a.category ? 'cat-' + a.category.toLowerCase().replace(/\\s+/g, '-') : '';
+    const catHtml = a.category ? ' <span class="category-badge '+catCls+'">'+esc(a.category)+'</span>' : '';
     const repoHtml = a.url ? '<a class="app-repo" href="'+esc(a.url)+'" target="_blank" rel="noopener" onclick="event.stopPropagation()">'+esc(a.url.replace(/^https?:\\/\\//,'').replace(/\\/$/,''))+'</a>' : '';
 
     const rows = a.trackers.slice(0,8).map(t => {{
@@ -1332,7 +1463,7 @@ function renderApps(filter) {{
     }}).join('');
 
     return '<div class="app-card" data-app="'+esc(a.name)+'">' +
-      '<div class="app-name">'+esc(a.name)+relayBadge+starsHtml+platHtml+'</div>' +
+      '<div class="app-name">'+esc(a.name)+relayBadge+starsHtml+platHtml+catHtml+'</div>' +
       (repoHtml ? '<div style="margin-bottom:0.3rem">'+repoHtml+'</div>' : '') +
       '<div class="app-meta">'+a.trackers.length+' trackers \\u00b7 '+
       '<span style="color:var(--green)">'+totalY+'\\u2705</span> '+
@@ -1930,6 +2061,7 @@ document.addEventListener('click', function(e) {{
 renderReviewQueue();
 renderTrackers();
 renderEntityChips();
+renderCategoryChips();
 renderPlatformChips();
 renderApps();
 renderIssueChips();
