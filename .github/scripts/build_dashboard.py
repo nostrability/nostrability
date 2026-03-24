@@ -139,6 +139,19 @@ GITHUB_REPO_FALLBACK = {
     "habla": "verbiricha/habla.news",
     "yakihonne": "YakiHonne/yakihonne-mobile-app",
     "citrine": "greenart7c3/Citrine",
+    "minibits": "minibits-cash/minibits_wallet",
+    "enuts": "cashubtc/eNuts",
+    "cashu.me": "cashubtc/cashu.me",
+    "kashir": "KashirApp/Kashir",
+    "nutstash": "cashubtc/nutstash",
+    "harbor": "HarborWallet/harbor",
+    "macadamia": "zeugmaster/macadamia",
+    "ngit-cli": "DanConwayDev/ngit-cli",
+    "ngit": "DanConwayDev/ngit-cli",
+    "zeus": "ZeusLN/zeus",
+    "gittr": "arbadacarbaYK/gittr",
+    "blitzwallet": "BlitzWallet/BlitzWallet",
+    "blitz": "BlitzWallet/BlitzWallet",
 }
 
 # App name (lowercase) -> list of platform tags
@@ -172,6 +185,20 @@ APP_PLATFORMS = {
     "nostria": ["web"],
     "0xchat": ["ios", "android"],
     "chachi": ["web"],
+    "minibits": ["android"],
+    "enuts": ["ios", "android"],
+    "cashu.me": ["web"],
+    "kashir": ["android"],
+    "nutstash": ["web"],
+    "harbor": ["desktop"],
+    "macadamia": ["ios"],
+    "phoenix": ["ios", "android"],
+    "breez": ["ios", "android"],
+    "strike": ["ios", "android", "web"],
+    "zeus": ["ios", "android"],
+    "blitzwallet": ["ios", "android"],
+    "blitz": ["ios", "android"],
+    "fedi": ["ios", "android"],
     "voyage": ["android"],
     "white noise": ["ios", "android"],
     "amber": ["android"],
@@ -229,7 +256,7 @@ APP_CATEGORIES = {
     "0xchat": "Messaging", "chachi": "Messaging",
     "flotilla": "Messaging", "flotilla-budabit": "Messaging",
     "bitchat": "Messaging", "white noise": "Messaging",
-    "keychat": "Messaging", "wisp": "Messaging",
+    "keychat": "Messaging", "wisp": "Social",
     "groups-app": "Messaging", "samiz": "Messaging",
     # Media — photos, video, music
     "olas": "Media", "fountain": "Media",
@@ -250,6 +277,12 @@ APP_CATEGORIES = {
     "boardwalkcash": "Wallet", "nutsack": "Wallet",
     "mutiny": "Wallet", "electrum": "Wallet",
     "wallet-of-satoshi": "Wallet", "nutscash": "Wallet",
+    "minibits": "Wallet", "enuts": "Wallet", "cashu.me": "Wallet",
+    "kashir": "Wallet", "nutstash": "Wallet", "harbor": "Wallet",
+    "phoenix": "Wallet", "breez": "Wallet", "strike": "Wallet",
+    "lifpay": "Wallet", "lnw.cash": "Wallet", "nuts.cash": "Wallet",
+    "sovereign.app": "Wallet", "blitz": "Wallet", "blitzwallet": "Wallet",
+    "fedi": "Wallet", "macadamia": "Wallet",
     # Commerce — marketplaces, P2P trading
     "shopstr": "Commerce", "mostro": "Commerce",
     "robosats": "Commerce", "hodlhodl": "Commerce",
@@ -257,9 +290,11 @@ APP_CATEGORIES = {
     "satshoot": "Commerce",
     # Dev Tools — git tools (NIP-34), CLI, DVMs
     "gitworkshop": "Dev Tools", "gitcitadel": "Dev Tools",
-    "ngit": "Dev Tools", "gittr": "Dev Tools", "gitplaza": "Dev Tools",
+    "ngit": "Dev Tools", "ngit-cli": "Dev Tools",
+    "gittr": "Dev Tools", "gitplaza": "Dev Tools",
     "nak": "Dev Tools", "notebin": "Dev Tools",
     "nostrdvm": "Dev Tools", "routstr": "Dev Tools",
+    "nostr-git-ui": "Dev Tools", "viewsource.win": "Dev Tools",
     # App Store
     "zapstore": "App Store",
     # Search
@@ -580,6 +615,12 @@ KNOWN_ALIASES = {
     "notedeck": "Notedeck", "jumble": "Jumble", "ditto": "Ditto",
     "shopstr": "ShopStr", "lume": "Lume", "flotilla": "Flotilla",
     "fountain": "Fountain",
+    "minibits": "Minibits", "enuts": "eNuts", "cashu.me": "Cashu.me",
+    "kashir": "Kashir", "nutstash": "Nutstash", "harbor": "Harbor",
+    "phoenix": "Phoenix", "breez": "Breez", "strike": "Strike",
+    "macadamia": "Macadamia", "fedi": "Fedi",
+    "blitzwallet": "BlitzWallet", "blitz": "BlitzWallet",
+    "ngit-cli": "ngit", "nostrdvm": "NostrDVM",
 }
 
 
@@ -743,6 +784,7 @@ def render_dashboard(trackers, non_trackers, review_queue=None,
                      app_urls=None, app_stars=None, app_langs=None, changelog=None):
     """Generate the full self-contained HTML dashboard."""
     build_time = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+    build_time_iso = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
     # Compute category counts for filter chips
     cat_counts = {}
@@ -787,6 +829,11 @@ def render_dashboard(trackers, non_trackers, review_queue=None,
   .header .build-time {{ color: var(--text2); font-size: 0.75rem; margin-top: 0.5rem; }}
   .header .build-time a {{ color: var(--accent); text-decoration: none; }}
   .header .build-time a:hover {{ text-decoration: underline; }}
+  .freshness-pill {{ display: inline-block; padding: 0.15rem 0.6rem; border-radius: 999px; font-size: 0.75rem;
+    font-weight: 600; letter-spacing: 0.02em; }}
+  .freshness-green {{ background: rgba(63,185,80,0.15); color: var(--green); }}
+  .freshness-yellow {{ background: rgba(210,153,34,0.15); color: var(--yellow); }}
+  .freshness-red {{ background: rgba(248,81,73,0.15); color: var(--red); }}
 
   .stats {{ display: flex; gap: 1rem; justify-content: center; flex-wrap: wrap;
     margin: 1.5rem auto; max-width: 1000px; }}
@@ -1062,7 +1109,7 @@ def render_dashboard(trackers, non_trackers, review_queue=None,
   <h1><span>nostrability</span> interoperability dashboard</h1>
   <p class="subtitle">Live overview of Nostr app compatibility across NIPs and protocols</p>
   <div class="stats" id="stats-bar"></div>
-  <p class="build-time">Last updated: {build_time} · <a href="https://github.com/{REPO}">GitHub</a> · <a href="https://github.com/nostr-protocol/nips/">NIPs</a> · <a href="https://nostrhub.io/">NostHub</a></p>
+  <p class="build-time"><span class="freshness-pill" id="freshness-pill" title="{build_time}" data-iso="{build_time_iso}"></span> · <a href="https://github.com/{REPO}">GitHub</a> · <a href="https://github.com/nostr-protocol/nips/">NIPs</a> · <a href="https://nostrhub.io/">NostrHub</a></p>
 </div>
 
 <div class="container">
@@ -1106,6 +1153,7 @@ def render_dashboard(trackers, non_trackers, review_queue=None,
   </div>
 
   <div class="panel" id="p-matrix">
+    <div class="sort-controls" id="matrix-mode-toggle"></div>
     <div class="matrix-filters" id="matrix-filters"></div>
     <div class="matrix-container" id="matrix-container"></div>
   </div>
@@ -1128,7 +1176,7 @@ def render_dashboard(trackers, non_trackers, review_queue=None,
       <a href="https://github.com/Asone/nostrss" style="color:var(--accent);text-decoration:none" target="_blank" rel="noopener">nostrss</a>
       <br/>
       <a href="https://github.com/nostr-protocol/nips/" style="color:var(--accent);text-decoration:none" target="_blank" rel="noopener">NIPs</a> &middot;
-      <a href="https://nostrhub.io/" style="color:var(--accent);text-decoration:none" target="_blank" rel="noopener">NostHub</a> &middot;
+      <a href="https://nostrhub.io/" style="color:var(--accent);text-decoration:none" target="_blank" rel="noopener">NostrHub</a> &middot;
       <a href="https://github.com/hzrd149/blossom" style="color:var(--accent);text-decoration:none" target="_blank" rel="noopener">Blossom</a> &middot;
       <a href="https://github.com/marmot-protocol/marmot" style="color:var(--accent);text-decoration:none" target="_blank" rel="noopener">Marmot</a>
     </p>
@@ -1212,25 +1260,25 @@ ISSUES.forEach(i => {{
 }});
 
 let statsHtml =
-  '<div class="stat blue"><div class="num">'+DATA.length+'</div><div class="label">Trackers</div></div>' +
-  '<div class="stat purple"><div class="num">'+clientSet.size+'</div><div class="label">Clients</div></div>';
+  '<div class="stat blue" style="cursor:pointer" onclick="switchToTab(\\x27trackers\\x27)"><div class="num">'+DATA.length+'</div><div class="label">Trackers</div></div>' +
+  '<div class="stat purple" style="cursor:pointer" onclick="switchToTab(\\x27apps\\x27);setEntityFilter(\\x27c\\x27)"><div class="num">'+clientSet.size+'</div><div class="label">Clients</div></div>';
 if(relaySet.size > 0) {{
-  statsHtml += '<div class="stat cyan"><div class="num">'+relaySet.size+'</div><div class="label">Relays</div></div>';
+  statsHtml += '<div class="stat cyan" style="cursor:pointer" onclick="switchToTab(\\x27apps\\x27);setEntityFilter(\\x27r\\x27)"><div class="num">'+relaySet.size+'</div><div class="label">Relays</div></div>';
 }}
 if(sdkSet.size > 0) {{
-  statsHtml += '<div class="stat"><div class="num" style="color:#f0883e">'+sdkSet.size+'</div><div class="label">SDKs</div></div>';
+  statsHtml += '<div class="stat" style="cursor:pointer" onclick="switchToTab(\\x27apps\\x27);setEntityFilter(\\x27s\\x27)"><div class="num" style="color:#f0883e">'+sdkSet.size+'</div><div class="label">SDKs</div></div>';
 }}
 statsHtml +=
-  '<div class="stat green"><div class="num">'+sYes+'</div><div class="label">Verified</div></div>' +
-  '<div class="stat red"><div class="num">'+sNo+'</div><div class="label">Missing</div></div>' +
-  '<div class="stat yellow"><div class="num">'+sUnk+'</div><div class="label">Unknown</div></div>';
+  '<div class="stat green" style="cursor:pointer" onclick="switchToTab(\\x27apps\\x27);setAppSort(\\x27yes\\x27)"><div class="num">'+sYes+'</div><div class="label">Verified</div></div>' +
+  '<div class="stat red" style="cursor:pointer" onclick="switchToTab(\\x27apps\\x27);setAppSort(\\x27yes\\x27)"><div class="num">'+sNo+'</div><div class="label">Missing</div></div>' +
+  '<div class="stat yellow" style="cursor:pointer" onclick="openReviewDrawer()"><div class="num">'+sUnk+'</div><div class="label">Unknown</div></div>';
 if(nipSet.size > 0) {{
   statsHtml += '<div class="stat" style="cursor:pointer" onclick="openNipOverlay()"><div class="num">'+nipSet.size+'</div><div class="label">NIPs</div></div>';
 }}
 if(kindSet.size > 0) {{
   statsHtml += '<div class="stat"><div class="num">'+kindSet.size+'</div><div class="label">Kinds</div></div>';
 }}
-statsHtml += '<div class="stat"><div class="num">'+ISSUES.length+'</div><div class="label">Issues</div></div>';
+statsHtml += '<div class="stat" style="cursor:pointer" onclick="switchToTab(\\x27issues\\x27)"><div class="num">'+ISSUES.length+'</div><div class="label">Issues</div></div>';
 document.getElementById('stats-bar').innerHTML = statsHtml;
 
 document.getElementById('tc-trackers').textContent = '(' + DATA.length + ')';
@@ -1347,19 +1395,22 @@ function buildAppMap() {{
   const appMap = {{}};
   DATA.forEach(t => t.r.forEach(r => {{
     const key = r.a.toLowerCase();
-    if(!appMap[key]) appMap[key] = {{name: r.a, trackers: [], relayVotes: 0, clientVotes: 0, urls: []}};
+    if(!appMap[key]) appMap[key] = {{name: r.a, trackers: [], relayVotes: 0, clientVotes: 0, sdkVotes: 0, urls: []}};
     const INFO_COLS2 = ['caching','comment','...'];
     const vals = Object.entries(r.c).filter(([k])=>!INFO_COLS2.includes(k.toLowerCase().trim())).map(([,v])=>v);
     appMap[key].trackers.push({{
       n: t.n, title: t.t.replace(/positive interoperability( tracker)?/gi,'').replace(/tracker/gi,'').trim(),
       cells: vals
     }});
-    if(r.tp === 'r') appMap[key].relayVotes++; else appMap[key].clientVotes++;
+    if(r.tp === 'r') appMap[key].relayVotes++;
+    else if(r.tp === 's') appMap[key].sdkVotes++;
+    else appMap[key].clientVotes++;
     if(r.u) appMap[key].urls.push(r.u);
   }}));
   // Determine final type, attach stars/platform/url per entity
   Object.values(appMap).forEach(a => {{
-    a.isRelay = a.relayVotes > a.clientVotes;
+    a.isRelay = a.relayVotes > a.clientVotes && a.relayVotes > a.sdkVotes;
+    a.isSdk = a.sdkVotes > a.clientVotes && a.sdkVotes > a.relayVotes;
     const key = a.name.toLowerCase();
     a.stars = APP_STARS[key] || 0;
     a.lang = APP_LANGS[key] || '';
@@ -1377,11 +1428,13 @@ function renderEntityChips() {{
   const allCount = appSet.size;
   const cCount = clientSet.size;
   const rCount = relaySet.size;
-  if(rCount === 0) {{ chips.innerHTML = ''; return; }}
+  const sCount = sdkSet.size;
+  if(rCount === 0 && sCount === 0) {{ chips.innerHTML = ''; return; }}
   chips.innerHTML =
     '<span class="chip'+(activeEntityFilter===null?' active':'')+'" data-entity="all">All <span class="chip-count">'+allCount+'</span></span>' +
     '<span class="chip'+(activeEntityFilter==='c'?' active':'')+'" data-entity="c">Clients <span class="chip-count">'+cCount+'</span></span>' +
-    '<span class="chip'+(activeEntityFilter==='r'?' active':'')+'" data-entity="r">Relays <span class="chip-count">'+rCount+'</span></span>';
+    (rCount > 0 ? '<span class="chip'+(activeEntityFilter==='r'?' active':'')+'" data-entity="r">Relays <span class="chip-count">'+rCount+'</span></span>' : '') +
+    (sCount > 0 ? '<span class="chip'+(activeEntityFilter==='s'?' active':'')+'" data-entity="s">SDKs <span class="chip-count">'+sCount+'</span></span>' : '');
   chips.querySelectorAll('.chip').forEach(chip => {{
     chip.addEventListener('click', () => {{
       const e = chip.dataset.entity;
@@ -1453,7 +1506,10 @@ function renderApps(filter) {{
   let apps = Object.values(appMap);
   if(fl) apps = apps.filter(a => a.name.toLowerCase().includes(fl) ||
     a.trackers.some(t => t.title.toLowerCase().includes(fl)));
-  if(activeEntityFilter) apps = apps.filter(a => activeEntityFilter === 'r' ? a.isRelay : !a.isRelay);
+  if(activeEntityFilter) apps = apps.filter(a =>
+    activeEntityFilter === 'r' ? a.isRelay :
+    activeEntityFilter === 's' ? a.isSdk :
+    !a.isRelay && !a.isSdk);
   if(activeCategoryFilter) apps = apps.filter(a => a.category === activeCategoryFilter);
   if(activePlatformFilter) apps = apps.filter(a => (a.platforms||[]).includes(activePlatformFilter));
 
@@ -1470,7 +1526,7 @@ function renderApps(filter) {{
     const totalY = a.trackers.reduce((s,t) => s+t.cells.filter(c=>c==='y').length, 0);
     const totalN = a.trackers.reduce((s,t) => s+t.cells.filter(c=>c==='n').length, 0);
     const totalQ = a.trackers.reduce((s,t) => s+t.cells.filter(c=>c==='?').length, 0);
-    const relayBadge = a.isRelay ? ' <span class="entity-badge relay">relay</span>' : '';
+    const relayBadge = a.isRelay ? ' <span class="entity-badge relay">relay</span>' : (a.isSdk ? ' <span class="entity-badge" style="background:rgba(240,136,62,0.15);color:#f0883e">sdk</span>' : '');
     const starsHtml = a.stars > 0 ? '<span class="app-stars">\\u2B50 '+fmtStars(a.stars)+'</span>' : '';
     const langHtml = a.lang ? '<span class="lang-badge">'+esc(a.lang)+'</span>' : '';
     const platHtml = (a.platforms||[]).map(p => '<span class="platform-badge">'+esc(p)+'</span>').join('');
@@ -1569,57 +1625,89 @@ function renderIssues(filter) {{
 
 // ── Matrix Rendering ──
 let matrixVisibleCols = null; // null = all visible; Set of issue numbers when filtered
+let matrixFilterMode = 'nip'; // 'nip' or 'kind'
 
 function buildMatrixFilters() {{
   const filtersEl = document.getElementById('matrix-filters');
+  const toggleEl = document.getElementById('matrix-mode-toggle');
 
-  // Collect all NIP labels across trackers (from labels + title fallback)
-  const nipMap = {{}};  // nip key -> {{ label, issues }}
-  function addNip(key, label, issueNum) {{
-    if(!nipMap[key]) nipMap[key] = {{ label: label, issues: [] }};
-    if(!nipMap[key].issues.includes(issueNum)) nipMap[key].issues.push(issueNum);
-  }}
-  DATA.forEach(t => {{
-    // From labels
-    (t.l || []).forEach(l => {{
-      if(l.toLowerCase().startsWith('nip-') || l.toLowerCase().startsWith('nip ')) {{
-        const key = l.toLowerCase().replace(/\\s+/g, '-');
-        addNip(key, l, t.n);
-      }}
-    }});
-    // Fallback: extract NIP references from title (e.g. "NIP-17 DMs" or "nip 51")
-    const titleMatches = t.t.match(/\\bnip[-\\s](\\d+[a-z0-9]*)\\b/gi) || [];
-    titleMatches.forEach(m => {{
-      const key = m.toLowerCase().replace(/\\s+/g, '-');
-      const label = key;  // e.g. "nip-17"
-      addNip(key, label, t.n);
+  // Render mode toggle
+  toggleEl.innerHTML = 'Filter by: ' +
+    '<span class="sort-btn'+(matrixFilterMode==='nip'?' active':'')+'" data-matrix-mode="nip">NIP</span>' +
+    '<span class="sort-btn'+(matrixFilterMode==='kind'?' active':'')+'" data-matrix-mode="kind">Kind</span>';
+  toggleEl.querySelectorAll('.sort-btn').forEach(btn => {{
+    btn.addEventListener('click', () => {{
+      const mode = btn.dataset.matrixMode;
+      if(mode === matrixFilterMode) return;
+      matrixFilterMode = mode;
+      matrixVisibleCols = null; // reset filter state on mode switch
+      buildMatrixFilters();
+      applyMatrixFilter();
     }});
   }});
 
-  const nipEntries = Object.entries(nipMap).sort((a,b) => {{
+  // Build label -> issue mapping based on mode
+  const labelMap = {{}};  // key -> {{ label, issues }}
+  function addLabel(key, label, issueNum) {{
+    if(!labelMap[key]) labelMap[key] = {{ label: label, issues: [] }};
+    if(!labelMap[key].issues.includes(issueNum)) labelMap[key].issues.push(issueNum);
+  }}
+
+  DATA.forEach(t => {{
+    (t.l || []).forEach(l => {{
+      const low = l.toLowerCase();
+      if(matrixFilterMode === 'nip') {{
+        if(low.startsWith('nip-') || low.startsWith('nip ')) {{
+          addLabel(low.replace(/\\s+/g, '-'), l, t.n);
+        }}
+      }} else {{
+        if(low.startsWith('kind')) {{
+          addLabel(low, l, t.n);
+        }}
+      }}
+    }});
+    if(matrixFilterMode === 'nip') {{
+      const titleMatches = t.t.match(/\\bnip[-\\s](\\d+[a-z0-9]*)\\b/gi) || [];
+      titleMatches.forEach(m => {{
+        const key = m.toLowerCase().replace(/\\s+/g, '-');
+        addLabel(key, key, t.n);
+      }});
+    }} else {{
+      const kindMatches = t.t.match(/\\bkind\\s*(\\d+)\\b/gi) || [];
+      kindMatches.forEach(m => {{
+        const key = m.toLowerCase().replace(/\\s+/g, ' ');
+        addLabel(key, key, t.n);
+      }});
+    }}
+  }});
+
+  const entries = Object.entries(labelMap).sort((a,b) => {{
     const na = parseInt(a[0].replace(/\\D/g,''))||999;
     const nb = parseInt(b[0].replace(/\\D/g,''))||999;
     return na - nb;
   }});
 
+  const filterLabel = matrixFilterMode === 'nip' ? 'Filter columns by NIP' : 'Filter columns by Kind';
   let html = '<div class="filter-section">';
-  html += '<span class="filter-label">Filter columns by NIP</span>';
+  html += '<span class="filter-label">'+filterLabel+'</span>';
   html += '<div class="filter-chips">';
-  const rnIssues = DATA.filter(t => t.rn).map(t => t.n);
   html += '<span class="chip active" data-mfilter="all">All <span class="chip-count">'+DATA.length+'</span></span>';
   html += '<span class="chip" data-mfilter="clear">None</span>';
-  if(rnIssues.length > 0) {{
-    html += '<span class="chip" data-mfilter="nip" data-nip="relay-nips" data-issues="'+rnIssues.join(',')+'" style="border-color:#00bcd4;color:#00bcd4">Relay NIPs <span class="chip-count">'+rnIssues.length+'</span></span>';
+  if(matrixFilterMode === 'nip') {{
+    const rnIssues = DATA.filter(t => t.rn).map(t => t.n);
+    if(rnIssues.length > 0) {{
+      html += '<span class="chip" data-mfilter="item" data-issues="'+rnIssues.join(',')+'" style="border-color:#00bcd4;color:#00bcd4">Relay NIPs <span class="chip-count">'+rnIssues.length+'</span></span>';
+    }}
   }}
-  nipEntries.forEach(([key, val]) => {{
-    html += '<span class="chip" data-mfilter="nip" data-nip="'+esc(key)+'" data-issues="'+val.issues.join(',')+'">'+esc(val.label)+' <span class="chip-count">'+val.issues.length+'</span></span>';
+  entries.forEach(([key, val]) => {{
+    html += '<span class="chip" data-mfilter="item" data-issues="'+val.issues.join(',')+'">'+esc(val.label)+' <span class="chip-count">'+val.issues.length+'</span></span>';
   }});
-  // Add "unlabeled" chip for trackers with no NIP label
+  // Add "unlabeled/other" chip
   const labeledIssues = new Set();
-  nipEntries.forEach(([k,v]) => v.issues.forEach(n => labeledIssues.add(n)));
+  entries.forEach(([k,v]) => v.issues.forEach(n => labeledIssues.add(n)));
   const unlabeled = DATA.filter(t => !labeledIssues.has(t.n));
   if(unlabeled.length) {{
-    html += '<span class="chip" data-mfilter="nip" data-nip="unlabeled" data-issues="'+unlabeled.map(t=>t.n).join(',')+'">Other <span class="chip-count">'+unlabeled.length+'</span></span>';
+    html += '<span class="chip" data-mfilter="item" data-issues="'+unlabeled.map(t=>t.n).join(',')+'">Other <span class="chip-count">'+unlabeled.length+'</span></span>';
   }}
   html += '</div></div>';
 
@@ -1637,20 +1725,17 @@ function buildMatrixFilters() {{
         matrixVisibleCols = new Set();
         filtersEl.querySelectorAll('.chip').forEach(c => c.classList.remove('active'));
         chip.classList.add('active');
-      }} else if(mode === 'nip') {{
-        // Toggle this NIP chip
+      }} else if(mode === 'item') {{
         const issueNums = chip.dataset.issues.split(',').map(Number);
         const allChip = filtersEl.querySelector('[data-mfilter="all"]');
         const clearChip = filtersEl.querySelector('[data-mfilter="clear"]');
 
-        // If currently "all", switch to only this NIP
         if(matrixVisibleCols === null) {{
           matrixVisibleCols = new Set(issueNums);
           allChip.classList.remove('active');
           clearChip.classList.remove('active');
           chip.classList.add('active');
         }} else {{
-          // Toggle: add or remove these issues
           if(chip.classList.contains('active')) {{
             issueNums.forEach(n => matrixVisibleCols.delete(n));
             chip.classList.remove('active');
@@ -1660,11 +1745,10 @@ function buildMatrixFilters() {{
           }}
           allChip.classList.remove('active');
           clearChip.classList.remove('active');
-          // If all are now selected, switch back to "all"
           if(matrixVisibleCols.size >= DATA.length) {{
             matrixVisibleCols = null;
             allChip.classList.add('active');
-            filtersEl.querySelectorAll('[data-mfilter="nip"]').forEach(c => c.classList.remove('active'));
+            filtersEl.querySelectorAll('[data-mfilter="item"]').forEach(c => c.classList.remove('active'));
           }}
           if(matrixVisibleCols && matrixVisibleCols.size === 0) {{
             clearChip.classList.add('active');
@@ -2025,6 +2109,20 @@ function switchToTab(tab) {{
   renderCrossTabResults(val);
 }}
 
+function setEntityFilter(type) {{
+  activeEntityFilter = type;
+  renderEntityChips();
+  renderApps(document.getElementById('search').value);
+}}
+
+function setAppSort(sort) {{
+  appSort = sort;
+  document.querySelectorAll('.sort-btn').forEach(b => {{
+    b.classList.toggle('active', b.dataset.sort === sort);
+  }});
+  renderApps(document.getElementById('search').value);
+}}
+
 // ── Search ──
 let searchTimeout;
 document.getElementById('search').addEventListener('input', e => {{
@@ -2082,6 +2180,20 @@ document.addEventListener('click', function(e) {{
   renderCrossTabResults(nip);
   switchToTab('trackers');
 }});
+
+// ── Freshness pill ──
+(function() {{
+  const pill = document.getElementById('freshness-pill');
+  if(!pill) return;
+  const iso = pill.dataset.iso;
+  if(!iso) return;
+  const diff = Date.now() - new Date(iso).getTime();
+  const hrs = diff / 3600000;
+  pill.textContent = 'Updated ' + timeAgo(iso);
+  if(hrs < 24) pill.classList.add('freshness-green');
+  else if(hrs < 168) pill.classList.add('freshness-yellow');
+  else pill.classList.add('freshness-red');
+}})();
 
 // ── Init ──
 renderReviewQueue();
