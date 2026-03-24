@@ -1062,7 +1062,7 @@ def render_dashboard(trackers, non_trackers, review_queue=None,
   <h1><span>nostrability</span> interoperability dashboard</h1>
   <p class="subtitle">Live overview of Nostr app compatibility across NIPs and protocols</p>
   <div class="stats" id="stats-bar"></div>
-  <p class="build-time">Last updated: {build_time} · <a href="https://github.com/{REPO}">GitHub</a> · <a href="https://github.com/nostr-protocol/nips/">NIPs</a> · <a href="https://nostrhub.io/">NostHub</a></p>
+  <p class="build-time">Last updated: {build_time} · <a href="https://github.com/{REPO}">GitHub</a> · <a href="https://github.com/nostr-protocol/nips/">NIPs</a> · <a href="https://nostrhub.io/">NostrHub</a></p>
 </div>
 
 <div class="container">
@@ -1128,7 +1128,7 @@ def render_dashboard(trackers, non_trackers, review_queue=None,
       <a href="https://github.com/Asone/nostrss" style="color:var(--accent);text-decoration:none" target="_blank" rel="noopener">nostrss</a>
       <br/>
       <a href="https://github.com/nostr-protocol/nips/" style="color:var(--accent);text-decoration:none" target="_blank" rel="noopener">NIPs</a> &middot;
-      <a href="https://nostrhub.io/" style="color:var(--accent);text-decoration:none" target="_blank" rel="noopener">NostHub</a> &middot;
+      <a href="https://nostrhub.io/" style="color:var(--accent);text-decoration:none" target="_blank" rel="noopener">NostrHub</a> &middot;
       <a href="https://github.com/hzrd149/blossom" style="color:var(--accent);text-decoration:none" target="_blank" rel="noopener">Blossom</a> &middot;
       <a href="https://github.com/marmot-protocol/marmot" style="color:var(--accent);text-decoration:none" target="_blank" rel="noopener">Marmot</a>
     </p>
