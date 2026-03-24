@@ -56,6 +56,14 @@ Issues are systematically tagged with **78 `kind-XXXX` labels** (color-coded by 
 
 Schemas can also be used to pull events of specified kinds from relays and perform bulk "in the wild" validation. Events that do not conform are documented (example [finding](https://github.com/nostrability/nostrability/issues/253#issuecomment-3362106733), and associated dev [response & fix](https://github.com/nostrability/nostrability/issues/253#issuecomment-3364775585)).
 
+### Automated testing — Sherlock
+
+[**Sherlock**](https://github.com/nostrability/sherlock) is a passive schema validator that continuously scans relays, validates events against schemata JSON Schemas, and attributes violations to apps via NIP-89 client tags. It runs 3x/day via CI and publishes findings as:
+
+- **[Interactive dashboard](https://nostrability.github.io/sherlock/)** — by kind, by app, and error pattern views
+- **[Machine-readable JSON](https://github.com/nostrability/sherlock/blob/main/data/findings.json)** — git-tracked for trend analysis
+- **Nostr notes** — daily reports published by the [nostrability bot](https://njump.me/npub1g5qtwz2nh9q0mnw555kv787kh6lysds95522gzptre3qpvz9p20s83m80d)
+
 ## Non-objective
 
 Nostrability does not aim to get all apps to implement all [NIPs](https://github.com/nostr-protocol/nips).
