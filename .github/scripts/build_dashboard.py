@@ -139,6 +139,19 @@ GITHUB_REPO_FALLBACK = {
     "habla": "verbiricha/habla.news",
     "yakihonne": "YakiHonne/yakihonne-mobile-app",
     "citrine": "greenart7c3/Citrine",
+    "minibits": "minibits-cash/minibits_wallet",
+    "enuts": "cashubtc/eNuts",
+    "cashu.me": "cashubtc/cashu.me",
+    "kashir": "KashirApp/Kashir",
+    "nutstash": "cashubtc/nutstash",
+    "harbor": "HarborWallet/harbor",
+    "macadamia": "zeugmaster/macadamia",
+    "ngit-cli": "DanConwayDev/ngit-cli",
+    "ngit": "DanConwayDev/ngit-cli",
+    "zeus": "ZeusLN/zeus",
+    "gittr": "arbadacarbaYK/gittr",
+    "blitzwallet": "BlitzWallet/BlitzWallet",
+    "blitz": "BlitzWallet/BlitzWallet",
 }
 
 # App name (lowercase) -> list of platform tags
@@ -172,6 +185,20 @@ APP_PLATFORMS = {
     "nostria": ["web"],
     "0xchat": ["ios", "android"],
     "chachi": ["web"],
+    "minibits": ["android"],
+    "enuts": ["ios", "android"],
+    "cashu.me": ["web"],
+    "kashir": ["android"],
+    "nutstash": ["web"],
+    "harbor": ["desktop"],
+    "macadamia": ["ios"],
+    "phoenix": ["ios", "android"],
+    "breez": ["ios", "android"],
+    "strike": ["ios", "android", "web"],
+    "zeus": ["ios", "android"],
+    "blitzwallet": ["ios", "android"],
+    "blitz": ["ios", "android"],
+    "fedi": ["ios", "android"],
     "voyage": ["android"],
     "white noise": ["ios", "android"],
     "amber": ["android"],
@@ -229,7 +256,7 @@ APP_CATEGORIES = {
     "0xchat": "Messaging", "chachi": "Messaging",
     "flotilla": "Messaging", "flotilla-budabit": "Messaging",
     "bitchat": "Messaging", "white noise": "Messaging",
-    "keychat": "Messaging", "wisp": "Messaging",
+    "keychat": "Messaging", "wisp": "Social",
     "groups-app": "Messaging", "samiz": "Messaging",
     # Media — photos, video, music
     "olas": "Media", "fountain": "Media",
@@ -250,6 +277,12 @@ APP_CATEGORIES = {
     "boardwalkcash": "Wallet", "nutsack": "Wallet",
     "mutiny": "Wallet", "electrum": "Wallet",
     "wallet-of-satoshi": "Wallet", "nutscash": "Wallet",
+    "minibits": "Wallet", "enuts": "Wallet", "cashu.me": "Wallet",
+    "kashir": "Wallet", "nutstash": "Wallet", "harbor": "Wallet",
+    "phoenix": "Wallet", "breez": "Wallet", "strike": "Wallet",
+    "lifpay": "Wallet", "lnw.cash": "Wallet", "nuts.cash": "Wallet",
+    "sovereign.app": "Wallet", "blitz": "Wallet", "blitzwallet": "Wallet",
+    "fedi": "Wallet", "macadamia": "Wallet",
     # Commerce — marketplaces, P2P trading
     "shopstr": "Commerce", "mostro": "Commerce",
     "robosats": "Commerce", "hodlhodl": "Commerce",
@@ -257,9 +290,11 @@ APP_CATEGORIES = {
     "satshoot": "Commerce",
     # Dev Tools — git tools (NIP-34), CLI, DVMs
     "gitworkshop": "Dev Tools", "gitcitadel": "Dev Tools",
-    "ngit": "Dev Tools", "gittr": "Dev Tools", "gitplaza": "Dev Tools",
+    "ngit": "Dev Tools", "ngit-cli": "Dev Tools",
+    "gittr": "Dev Tools", "gitplaza": "Dev Tools",
     "nak": "Dev Tools", "notebin": "Dev Tools",
     "nostrdvm": "Dev Tools", "routstr": "Dev Tools",
+    "nostr-git-ui": "Dev Tools", "viewsource.win": "Dev Tools",
     # App Store
     "zapstore": "App Store",
     # Search
@@ -580,6 +615,12 @@ KNOWN_ALIASES = {
     "notedeck": "Notedeck", "jumble": "Jumble", "ditto": "Ditto",
     "shopstr": "ShopStr", "lume": "Lume", "flotilla": "Flotilla",
     "fountain": "Fountain",
+    "minibits": "Minibits", "enuts": "eNuts", "cashu.me": "Cashu.me",
+    "kashir": "Kashir", "nutstash": "Nutstash", "harbor": "Harbor",
+    "phoenix": "Phoenix", "breez": "Breez", "strike": "Strike",
+    "macadamia": "Macadamia", "fedi": "Fedi",
+    "blitzwallet": "BlitzWallet", "blitz": "BlitzWallet",
+    "ngit-cli": "ngit", "nostrdvm": "NostrDVM",
 }
 
 
