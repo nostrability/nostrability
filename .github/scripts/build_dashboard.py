@@ -48,6 +48,9 @@ def parse_status(cell):
     cell = cell.strip()
     if not cell:
         return ""
+    # Normalize GitHub emoji shortcodes to Unicode before matching
+    cell = cell.replace(":white_check_mark:", "✅").replace(":heavy_check_mark:", "✅")
+    cell = cell.replace(":x:", "❌").replace(":negative_squared_cross_mark:", "❌")
     if "✅" in cell:
         if "partial" in cell.lower() or "(" in cell:
             return "p"
@@ -439,6 +442,34 @@ def fetch_schemata_stats():
     return kind_schemas, validator_langs
 
 
+def fetch_sherlock_stats():
+    """Fetch scan coverage stats from nostrability/sherlock findings.json."""
+    events_scanned = 0
+    scan_kinds = 0
+    try:
+        # Use git blob + jq to extract just scan_coverage without downloading 7MB
+        r = subprocess.run(
+            ["gh", "api", "repos/nostrability/sherlock/contents/data/findings.json",
+             "--jq", ".download_url"],
+            capture_output=True, text=True, timeout=10
+        )
+        if r.returncode != 0 or not r.stdout.strip():
+            return events_scanned, scan_kinds
+        # Fetch raw file and extract scan_coverage with python
+        import urllib.request
+        url = r.stdout.strip()
+        req = urllib.request.Request(url, headers={"User-Agent": "nostrability-dashboard"})
+        with urllib.request.urlopen(req, timeout=30) as resp:
+            data = json.loads(resp.read())
+            sc = data.get("scan_coverage", {})
+            events_scanned = sc.get("total_events", 0)
+            scan_kinds = len(sc.get("kinds_scanned", []))
+    except Exception as e:
+        print(f"  WARNING: Failed to fetch sherlock stats: {e}", file=sys.stderr)
+    print(f"Sherlock: {events_scanned} events scanned, {scan_kinds} kinds")
+    return events_scanned, scan_kinds
+
+
 def _normalize_col_header(raw):
     """Strip markdown bold/links from a header cell for matching."""
     h = re.sub(r'\*\*([^*]+)\*\*', r'\1', raw).strip()
@@ -824,7 +855,8 @@ def process_issues(issues):
 
 def render_dashboard(trackers, non_trackers, review_queue=None,
                      app_urls=None, app_stars=None, app_langs=None, changelog=None,
-                     schemata_kinds=0, schemata_validators=0):
+                     schemata_kinds=0, schemata_validators=0,
+                     sherlock_events=0, sherlock_kinds=0):
     """Generate the full self-contained HTML dashboard."""
     build_time = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
     build_time_iso = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -1275,6 +1307,9 @@ const ISSUE_BASE = "{ISSUE_URL_BASE}";
 const SCHEMATA_KINDS = {schemata_kinds};
 const SCHEMATA_VALIDATORS = {schemata_validators};
 const SCHEMATA_URL = "https://github.com/nostrability/schemata";
+const SHERLOCK_EVENTS = {sherlock_events};
+const SHERLOCK_KINDS = {sherlock_kinds};
+const SHERLOCK_URL = "https://nostrability.github.io/sherlock/";
 
 // ── Stats ──
 let sYes=0, sNo=0, sUnk=0;
@@ -1332,6 +1367,12 @@ if(SCHEMATA_KINDS > 0) {{
 }}
 if(SCHEMATA_VALIDATORS > 0) {{
   statsHtml += '<div class="stat" style="cursor:pointer" onclick="window.open(SCHEMATA_URL+\\x27/blob/master/VALIDATORS.md\\x27,\\x27_blank\\x27)"><div class="num" style="color:#e0a0ff">'+SCHEMATA_VALIDATORS+'</div><div class="label">Validators</div></div>';
+}}
+if(SHERLOCK_EVENTS > 0) {{
+  statsHtml += '<div class="stat" style="cursor:pointer" onclick="window.open(SHERLOCK_URL,\\x27_blank\\x27)"><div class="num" style="color:#58d68d">'+SHERLOCK_EVENTS.toLocaleString()+'</div><div class="label">Scanned</div></div>';
+}}
+if(SHERLOCK_KINDS > 0) {{
+  statsHtml += '<div class="stat" style="cursor:pointer" onclick="window.open(SHERLOCK_URL,\\x27_blank\\x27)"><div class="num" style="color:#58d68d">'+SHERLOCK_KINDS+'</div><div class="label">Audited</div></div>';
 }}
 document.getElementById('stats-bar').innerHTML = statsHtml;
 
@@ -2646,6 +2687,7 @@ def main():
     app_urls = collect_app_urls(trackers)
     app_stars, app_langs = fetch_github_metadata(app_urls)
     schemata_kinds, schemata_validators = fetch_schemata_stats()
+    sherlock_events, sherlock_kinds = fetch_sherlock_stats()
 
     # Diff against previous state for changelog
     prev_state = load_prev_state()
@@ -2659,7 +2701,8 @@ def main():
 
     html = render_dashboard(trackers, non_trackers, review_queue,
                             app_urls, app_stars, app_langs, changelog,
-                            schemata_kinds, schemata_validators)
+                            schemata_kinds, schemata_validators,
+                            sherlock_events, sherlock_kinds)
     write_output(html, feed_xml, changelog)
     print("Done!")
 
