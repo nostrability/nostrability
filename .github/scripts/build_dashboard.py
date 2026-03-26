@@ -443,12 +443,11 @@ def fetch_schemata_stats():
 
 
 def fetch_sherlock_stats():
-    """Fetch scan coverage stats from nostrability/sherlock summary.json (~200B).
+    """Fetch schema failure rate from nostrability/sherlock summary.json (~100B).
 
     Falls back to the full findings.json (7MB) if summary.json is not yet available.
     """
-    events_scanned = 0
-    scan_kinds = 0
+    schema_fail_pct = 0.0
     import urllib.request
 
     for path in ("data/summary.json", "data/findings.json"):
@@ -471,29 +470,25 @@ def fetch_sherlock_stats():
             with urllib.request.urlopen(req, timeout=30) as resp:
                 data = json.loads(resp.read())
 
-            if "kinds_scanned_count" in data:
+            if "schema_fail_pct" in data:
                 # summary.json format
                 try:
-                    events_scanned = int(data.get("total_events", 0))
-                    scan_kinds = int(data.get("kinds_scanned_count", 0))
+                    schema_fail_pct = float(data.get("schema_fail_pct", 0))
                 except (ValueError, TypeError) as e:
                     print(f"  WARNING: malformed summary.json values: {e}", file=sys.stderr)
-                    events_scanned, scan_kinds = 0, 0
+                    schema_fail_pct = 0.0
             else:
                 # findings.json format (fallback)
                 sc = data.get("scan_coverage", {})
-                try:
-                    events_scanned = int(sc.get("total_events", 0))
-                except (ValueError, TypeError) as e:
-                    print(f"  WARNING: malformed total_events in findings.json: {e}", file=sys.stderr)
-                    events_scanned = 0
-                ks = sc.get("kinds_scanned", [])
-                scan_kinds = len(ks) if isinstance(ks, list) else 0
+                total_valid = int(sc.get("total_valid", 0))
+                total_invalid = int(sc.get("total_invalid", 0))
+                validated = total_valid + total_invalid
+                schema_fail_pct = round(total_invalid / validated * 100, 1) if validated > 0 else 0.0
             break
         except Exception as e:
             print(f"  WARNING: Failed to fetch {path}: {e}", file=sys.stderr)
-    print(f"Sherlock: {events_scanned} events scanned, {scan_kinds} kinds")
-    return events_scanned, scan_kinds
+    print(f"Sherlock: {schema_fail_pct}% schema failure rate")
+    return schema_fail_pct
 
 
 def _normalize_col_header(raw):
@@ -882,7 +877,7 @@ def process_issues(issues):
 def render_dashboard(trackers, non_trackers, review_queue=None,
                      app_urls=None, app_stars=None, app_langs=None, changelog=None,
                      schemata_kinds=0, schemata_validators=0,
-                     sherlock_events=0, sherlock_kinds=0):
+                     sherlock_fail_pct=0.0):
     """Generate the full self-contained HTML dashboard."""
     build_time = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
     build_time_iso = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -1333,8 +1328,7 @@ const ISSUE_BASE = "{ISSUE_URL_BASE}";
 const SCHEMATA_KINDS = {schemata_kinds};
 const SCHEMATA_VALIDATORS = {schemata_validators};
 const SCHEMATA_URL = "https://github.com/nostrability/schemata";
-const SHERLOCK_EVENTS = {sherlock_events};
-const SHERLOCK_KINDS = {sherlock_kinds};
+const SHERLOCK_FAIL_PCT = {sherlock_fail_pct};
 const SHERLOCK_URL = "https://nostrability.github.io/sherlock/";
 
 // ── Stats ──
@@ -1394,11 +1388,9 @@ if(SCHEMATA_KINDS > 0) {{
 if(SCHEMATA_VALIDATORS > 0) {{
   statsHtml += '<div class="stat" style="cursor:pointer" onclick="window.open(SCHEMATA_URL+\\x27/blob/master/VALIDATORS.md\\x27,\\x27_blank\\x27)"><div class="num" style="color:#e0a0ff">'+SCHEMATA_VALIDATORS+'</div><div class="label">Validators</div></div>';
 }}
-if(SHERLOCK_EVENTS > 0) {{
-  statsHtml += '<div class="stat" style="cursor:pointer" onclick="window.open(SHERLOCK_URL,\\x27_blank\\x27)"><div class="num" style="color:#58d68d">'+SHERLOCK_EVENTS.toLocaleString()+'</div><div class="label">Scanned</div></div>';
-}}
-if(SHERLOCK_KINDS > 0) {{
-  statsHtml += '<div class="stat" style="cursor:pointer" onclick="window.open(SHERLOCK_URL,\\x27_blank\\x27)"><div class="num" style="color:#58d68d">'+SHERLOCK_KINDS+'</div><div class="label">Audited</div></div>';
+if(SHERLOCK_FAIL_PCT >= 0) {{
+  var failColor = SHERLOCK_FAIL_PCT === 0 ? '#58d68d' : SHERLOCK_FAIL_PCT <= 5 ? '#f4d03f' : '#e74c3c';
+  statsHtml += '<div class="stat" style="cursor:pointer" onclick="window.open(SHERLOCK_URL,\\x27_blank\\x27)"><div class="num" style="color:'+failColor+'">'+SHERLOCK_FAIL_PCT+'%</div><div class="label">Schema Fail</div></div>';
 }}
 document.getElementById('stats-bar').innerHTML = statsHtml;
 
@@ -2713,7 +2705,7 @@ def main():
     app_urls = collect_app_urls(trackers)
     app_stars, app_langs = fetch_github_metadata(app_urls)
     schemata_kinds, schemata_validators = fetch_schemata_stats()
-    sherlock_events, sherlock_kinds = fetch_sherlock_stats()
+    sherlock_fail_pct = fetch_sherlock_stats()
 
     # Diff against previous state for changelog
     prev_state = load_prev_state()
@@ -2728,7 +2720,7 @@ def main():
     html = render_dashboard(trackers, non_trackers, review_queue,
                             app_urls, app_stars, app_langs, changelog,
                             schemata_kinds, schemata_validators,
-                            sherlock_events, sherlock_kinds)
+                            sherlock_fail_pct)
     write_output(html, feed_xml, changelog)
     print("Done!")
 
