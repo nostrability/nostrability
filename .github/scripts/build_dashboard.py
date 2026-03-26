@@ -1144,7 +1144,7 @@ def render_dashboard(trackers, non_trackers, review_queue=None,
   <h1><span>nostrability</span> interoperability dashboard</h1>
   <p class="subtitle">Live overview of Nostr app compatibility across NIPs and protocols</p>
   <div class="stats" id="stats-bar"></div>
-  <p class="build-time"><span class="freshness-pill" id="freshness-pill" title="{build_time}" data-iso="{build_time_iso}"></span> · <a href="https://github.com/{REPO}">GitHub</a> · <a href="https://github.com/nostr-protocol/nips/">NIPs</a> · <a href="https://nostrhub.io/">NostrHub</a></p>
+  <p class="build-time"><span class="freshness-pill" id="freshness-pill" title="{build_time}" data-iso="{build_time_iso}"></span> · <a href="https://github.com/{REPO}">GitHub</a> · <a href="https://github.com/nostr-protocol/nips/">NIPs</a> · <a href="https://nostrhub.io/">NostrHub</a> · <a href="https://nostrability.github.io/sherlock/">Sherlock</a></p>
 </div>
 
 <div class="container">
@@ -1213,7 +1213,8 @@ def render_dashboard(trackers, non_trackers, review_queue=None,
       <a href="https://github.com/nostr-protocol/nips/" style="color:var(--accent);text-decoration:none" target="_blank" rel="noopener">NIPs</a> &middot;
       <a href="https://nostrhub.io/" style="color:var(--accent);text-decoration:none" target="_blank" rel="noopener">NostrHub</a> &middot;
       <a href="https://github.com/hzrd149/blossom" style="color:var(--accent);text-decoration:none" target="_blank" rel="noopener">Blossom</a> &middot;
-      <a href="https://github.com/marmot-protocol/marmot" style="color:var(--accent);text-decoration:none" target="_blank" rel="noopener">Marmot</a>
+      <a href="https://github.com/marmot-protocol/marmot" style="color:var(--accent);text-decoration:none" target="_blank" rel="noopener">Marmot</a> &middot;
+      <a href="https://nostrability.github.io/sherlock/" style="color:var(--accent);text-decoration:none" target="_blank" rel="noopener">Sherlock</a>
     </p>
   </div>
 </div>
