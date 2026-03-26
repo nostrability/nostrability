@@ -58,5 +58,96 @@
     "action": "Reconcile duplicate Primal rows — remove the stale ?/?/? entry (row 39) or merge na-gro audit findings into it",
     "source": "formatting-audit",
     "date_added": "2026-03-19"
+  },
+  {
+    "issue": 93,
+    "title": "NIP-29 Relay-Based Groups",
+    "app": "ditto",
+    "proposed_status": "false-positive",
+    "evidence": "FIXED: changed ✅ to ❌ in tracker issue. Code audit confirmed no NIP-29 group kinds in Ditto codebase",
+    "action": "Done — corrected in issue #93",
+    "source": "evidence-audit",
+    "date_added": "2026-03-19",
+    "resolved": "2026-03-19"
+  },
+  {
+    "issue": 93,
+    "title": "NIP-29 Relay-Based Groups",
+    "app": "snort",
+    "proposed_status": "needs-evidence",
+    "evidence": "na-gro audit row present but no evidence link. @snort/system has kind constants but unclear if full NIP-29 implementation exists",
+    "action": "Search snort repo for NIP-29 group functionality beyond kind constants. If only constants, downgrade to partial",
+    "source": "evidence-audit",
+    "date_added": "2026-03-19"
+  },
+  {
+    "issue": 80,
+    "title": "NIP-22 Comments (kind 1111)",
+    "app": "snort,nostria,lume",
+    "proposed_status": "needs-evidence",
+    "evidence": "3 na-gro audit rows with no evidence links. Snort has NIP-22 in @snort/system, Nostria lists in 48 NIPs README, Lume uses nostr-sdk all-nips",
+    "action": "Find source file evidence for kind 1111 handling in each app. Check if render/create or just SDK passthrough",
+    "source": "evidence-audit",
+    "date_added": "2026-03-19"
+  },
+  {
+    "issue": 130,
+    "title": "NIP-68 Picture-First Feeds",
+    "app": "nostria",
+    "proposed_status": "needs-evidence",
+    "evidence": "na-gro audit row present but no evidence link. Nostria lists NIP-68 in README 48 NIPs",
+    "action": "Search nostria repo for kind 20 handling or picture-first feed rendering. Link source file",
+    "source": "evidence-audit",
+    "date_added": "2026-03-19"
+  },
+  {
+    "issue": 135,
+    "title": "NIP-50 Search",
+    "app": "snort,nostria,njump",
+    "proposed_status": "needs-evidence",
+    "evidence": "3 na-gro audit rows without evidence. Snort has NIP-50 in @snort/system, Nostria lists in README, njump is static gateway",
+    "action": "Find NIP-50 search filter usage in each repo. For njump check if it queries NIP-50 relays server-side",
+    "source": "evidence-audit",
+    "date_added": "2026-03-19"
+  },
+  {
+    "issue": 257,
+    "title": "NIP-25 Reactions",
+    "app": "yakihonne,njump",
+    "proposed_status": "needs-evidence",
+    "evidence": "2 na-gro audit rows without evidence links. YakiHonne web app has reactions UI, njump renders reactions read-only",
+    "action": "Find kind 7 reaction handling in YakiHonne web-app repo and njump repo. Link source files",
+    "source": "evidence-audit",
+    "date_added": "2026-03-19"
+  },
+  {
+    "issue": 189,
+    "title": "NIP-07 Browser Extension",
+    "app": "yakihonne",
+    "proposed_status": "needs-evidence",
+    "evidence": "na-gro audit row without evidence link. YakiHonne web app uses window.nostr for login",
+    "action": "Find window.nostr / NIP-07 signer usage in YakiHonne web-app repo. Link source file",
+    "source": "evidence-audit",
+    "date_added": "2026-03-19"
+  },
+  {
+    "issue": 156,
+    "title": "NIP-57 Zaps",
+    "app": "njump",
+    "proposed_status": "needs-evidence",
+    "evidence": "na-gro audit row without evidence link. njump processes kind 9734/9735 as static gateway",
+    "action": "Find kind 9734/9735 zap receipt processing in njump Go source. Link source file",
+    "source": "evidence-audit",
+    "date_added": "2026-03-19"
+  },
+  {
+    "issue": 180,
+    "title": "NIP-65 Relay List Metadata",
+    "app": "yakihonne",
+    "proposed_status": "needs-evidence",
+    "evidence": "na-gro audit row without evidence link. YakiHonne supports relay list metadata",
+    "action": "Find kind 10002 relay list handling in YakiHonne web-app repo. Link source file",
+    "source": "evidence-audit",
+    "date_added": "2026-03-19"
   }
 ]

@@ -71,11 +71,11 @@ def parse_status(cell):
 
 def strip_md_link(text):
     """Extract display text from markdown link: [Text](url) -> Text."""
+    # Strip bold first so **[Link](url)** is handled
+    text = re.sub(r'\*\*([^*]+)\*\*', r'\1', text.strip())
     m = re.match(r'\[([^\]]+)\]\([^)]*\)', text.strip())
     if m:
         text = m.group(1).strip()
-    # Also handle bold: **text** -> text
-    text = re.sub(r'\*\*([^*]+)\*\*', r'\1', text)
     return text.strip()
 
 
@@ -457,8 +457,10 @@ def _detect_section_type(lines, table_line_idx, first_col_header):
     fc = first_col_header.lower().strip()
     if fc == "relay":
         return "r"
+    if fc in ("library/sdk",):
+        return "s"
     if fc in ("client", "app", "application", "signers", "web apps",
-              "app/tool", "library/sdk"):
+              "app/tool"):
         return "c"
 
     # For ambiguous first-col (empty, "relay/app", "implementation", "tool"),
@@ -474,7 +476,9 @@ def _detect_section_type(lines, table_line_idx, first_col_header):
                 return "r"
             if re.search(r'\brelays\b', low):
                 return "r"
-            if any(w in low for w in ('client', 'sdk', 'app', 'signer')):
+            if 'sdk' in low:
+                return "s"
+            if any(w in low for w in ('client', 'app', 'signer')):
                 return "c"
             return None
     return None
@@ -650,6 +654,9 @@ KNOWN_ALIASES = {
     "notedeck": "Notedeck", "jumble": "Jumble", "ditto": "Ditto",
     "shopstr": "ShopStr", "lume": "Lume", "flotilla": "Flotilla",
     "fountain": "Fountain",
+    "ndk": "NDK", "ndk (sdk)": "NDK", "rust-nostr": "rust-nostr", "applesauce": "Applesauce",
+    "applesauce sdk": "Applesauce", "nak": "nak", "go-nostr": "go-nostr",
+    "nostr-tools": "nostr-tools", "snstr": "SNSTR",
     "minibits": "Minibits", "enuts": "eNuts", "cashu.me": "Cashu.me",
     "kashir": "Kashir", "nutstash": "Nutstash", "harbor": "Harbor",
     "phoenix": "Phoenix", "breez": "Breez", "strike": "Strike",
@@ -1048,6 +1055,7 @@ def render_dashboard(trackers, non_trackers, review_queue=None,
   .entity-badge {{ display: inline-block; font-size: 0.65rem; padding: 0.1rem 0.4rem; border-radius: 999px;
     font-weight: 600; letter-spacing: 0.03em; vertical-align: middle; margin-left: 0.3rem; }}
   .entity-badge.relay {{ background: rgba(0,188,212,0.15); color: #00bcd4; }}
+  .entity-badge.sdk {{ background: rgba(240,136,62,0.15); color: #f0883e; }}
   .stat.cyan .num {{ color: #00bcd4; }}
   tr.type-divider td {{ background: rgba(0,188,212,0.08); font-size: 0.75rem; color: #00bcd4;
     text-transform: uppercase; letter-spacing: 0.08em; padding: 0.6rem 0.75rem; font-weight: 700;
@@ -1404,9 +1412,14 @@ function renderTrackers(filter) {{
     const total = y+n+q+p || 1;
     const labels = prioritizeLabels(t.l, 5).map(l => labelTag(l)).join('');
     const title = esc(t.t.replace(/positive interoperability( tracker)?/gi,'').replace(/tracker/gi,'').trim());
-    const nC = t.r.filter(r => r.tp !== 'r').length;
+    const nC = t.r.filter(r => r.tp === 'c').length;
+    const nS = t.r.filter(r => r.tp === 's').length;
     const nR = t.r.filter(r => r.tp === 'r').length;
-    const countLabel = nR > 0 ? nC+' apps, '+nR+' relays' : t.r.length+' apps';
+    let countParts = [];
+    if(nC > 0) countParts.push(nC + ' apps');
+    if(nS > 0) countParts.push(nS + ' SDKs');
+    if(nR > 0) countParts.push(nR + ' relays');
+    const countLabel = countParts.join(', ') || t.r.length + ' entries';
     const rnBadge = t.rn ? '<span class="relay-nip-badge">relay NIP</span>' : '';
     const rnGap = (t.rn && nR === 0 && t.r.length > 0) ? '<span class="relay-gap">0 relay rows</span>' : '';
     const recentMs = 7*24*60*60*1000;
@@ -1572,7 +1585,8 @@ function renderApps(filter) {{
     const totalY = a.trackers.reduce((s,t) => s+t.cells.filter(c=>c==='y').length, 0);
     const totalN = a.trackers.reduce((s,t) => s+t.cells.filter(c=>c==='n').length, 0);
     const totalQ = a.trackers.reduce((s,t) => s+t.cells.filter(c=>c==='?').length, 0);
-    const relayBadge = a.isRelay ? ' <span class="entity-badge relay">relay</span>' : (a.isSdk ? ' <span class="entity-badge" style="background:rgba(240,136,62,0.15);color:#f0883e">sdk</span>' : '');
+    const entityBadge = a.isRelay ? ' <span class="entity-badge relay">relay</span>'
+                      : a.isSdk ? ' <span class="entity-badge sdk">sdk</span>' : '';
     const starsHtml = a.stars > 0 ? '<span class="app-stars">\\u2B50 '+fmtStars(a.stars)+'</span>' : '';
     const langHtml = a.lang ? '<span class="lang-badge">'+esc(a.lang)+'</span>' : '';
     const platHtml = (a.platforms||[]).map(p => '<span class="platform-badge">'+esc(p)+'</span>').join('');
@@ -1589,7 +1603,7 @@ function renderApps(filter) {{
     }}).join('');
 
     return '<div class="app-card" data-app="'+esc(a.name)+'">' +
-      '<div class="app-name">'+esc(a.name)+relayBadge+starsHtml+langHtml+platHtml+catHtml+'</div>' +
+      '<div class="app-name">'+esc(a.name)+entityBadge+starsHtml+langHtml+platHtml+catHtml+'</div>' +
       (repoHtml ? '<div style="margin-bottom:0.3rem">'+repoHtml+'</div>' : '') +
       '<div class="app-meta">'+a.trackers.length+' trackers \\u00b7 '+
       '<span style="color:var(--green)">'+totalY+'\\u2705</span> '+
@@ -1904,7 +1918,8 @@ function openDetail(num) {{
   document.getElementById('detail-link').href = ISSUE_BASE + t.n;
   document.getElementById('detail-link').textContent = 'View on GitHub \\u2192';
 
-  const clients = t.r.filter(r => r.tp !== 'r');
+  const clients = t.r.filter(r => r.tp === 'c');
+  const sdks = t.r.filter(r => r.tp === 's');
   const relays = t.r.filter(r => r.tp === 'r');
   const infoCols = ['caching','comment','comments','notes','note'];
   const visibleH = t.h.filter(h => !infoCols.includes(h.toLowerCase().trim()));
@@ -1916,7 +1931,8 @@ function openDetail(num) {{
 
   function renderDetailRows(rows) {{
     rows.forEach(r => {{
-      const rBadge = r.tp === 'r' ? ' <span class="entity-badge relay">relay</span>' : '';
+      const rBadge = r.tp === 'r' ? ' <span class="entity-badge relay">relay</span>'
+                   : r.tp === 's' ? ' <span class="entity-badge sdk">sdk</span>' : '';
       html += '<tr><td><strong>'+esc(r.a)+'</strong>'+rBadge+'</td>';
       visibleH.forEach(h => {{
         const v = r.c[h] || '';
@@ -1931,6 +1947,10 @@ function openDetail(num) {{
   }}
 
   renderDetailRows(clients);
+  if(sdks.length > 0) {{
+    html += '<tr class="type-divider"><td colspan="'+colSpan+'" style="color:#f0883e;border-top-color:#f0883e;background:rgba(240,136,62,0.08)">SDKs / Libraries</td></tr>';
+    renderDetailRows(sdks);
+  }}
   if(relays.length > 0) {{
     html += '<tr class="type-divider"><td colspan="'+colSpan+'">Relays</td></tr>';
     renderDetailRows(relays);
@@ -1946,7 +1966,7 @@ function openAppDetail(name) {{
   const app = appMap[key];
   if(!app) return;
 
-  const appTypeSuffix = app.isRelay ? ' (Relay)' : '';
+  const appTypeSuffix = app.isRelay ? ' (Relay)' : app.isSdk ? ' (SDK)' : '';
   const starsSuffix = app.stars > 0 ? ' \\u2B50 ' + fmtStars(app.stars) : '';
   document.getElementById('detail-title').textContent = app.name + appTypeSuffix + starsSuffix + ' — Tracker Details';
   const repoLinkEl = document.getElementById('detail-repo-link');
@@ -2088,9 +2108,14 @@ function renderCrossTabResults(searchVal) {{
         const total = y+n+q+p || 1;
         const labels = prioritizeLabels(t.l, 5).map(l => labelTag(l)).join('');
         const title = esc(t.t.replace(/positive interoperability( tracker)?/gi,'').replace(/tracker/gi,'').trim());
-        const xnC = t.r.filter(r => r.tp !== 'r').length;
+        const xnC = t.r.filter(r => r.tp === 'c').length;
+        const xnS = t.r.filter(r => r.tp === 's').length;
         const xnR = t.r.filter(r => r.tp === 'r').length;
-        const xCountLabel = xnR > 0 ? xnC+' apps, '+xnR+' relays' : t.r.length+' apps';
+        let xCountParts = [];
+        if(xnC > 0) xCountParts.push(xnC + ' apps');
+        if(xnS > 0) xCountParts.push(xnS + ' SDKs');
+        if(xnR > 0) xCountParts.push(xnR + ' relays');
+        const xCountLabel = xCountParts.join(', ') || t.r.length + ' entries';
         const xRnBadge = t.rn ? '<span class="relay-nip-badge">relay NIP</span>' : '';
         return '<div class="tracker-card" onclick="openDetail('+t.n+')">' +
           '<div class="card-header"><span class="card-title">'+title+xRnBadge+'</span>' +
@@ -2126,7 +2151,8 @@ function renderCrossTabResults(searchVal) {{
       sectionHtml = '<div class="app-grid">' + matches.slice(0, 6).map(a => {{
         const totalY = a.trackers.reduce((s,t) => s+t.cells.filter(c=>c==='y').length, 0);
         const totalN = a.trackers.reduce((s,t) => s+t.cells.filter(c=>c==='n').length, 0);
-        const rBdg = a.isRelay ? ' <span class="entity-badge relay">relay</span>' : '';
+        const rBdg = a.isRelay ? ' <span class="entity-badge relay">relay</span>'
+                   : a.isSdk ? ' <span class="entity-badge sdk">sdk</span>' : '';
         return '<div class="app-card" data-app="'+esc(a.name)+'">' +
           '<div class="app-name">'+esc(a.name)+rBdg+'</div>' +
           '<div class="app-meta">'+a.trackers.length+' trackers \\u00b7 '+
@@ -2192,10 +2218,11 @@ function renderReviewQueue() {{
   const fab = document.getElementById('review-fab');
   const badge = document.getElementById('fab-badge');
   const body = document.getElementById('review-drawer-body');
-  if(!REVIEW_QUEUE.length) return;
+  const activeQueue = REVIEW_QUEUE.filter(r => !r.resolved);
+  if(!activeQueue.length) return;
   fab.classList.remove('hidden');
-  badge.textContent = REVIEW_QUEUE.length;
-  body.innerHTML = REVIEW_QUEUE.map(r =>
+  badge.textContent = activeQueue.length;
+  body.innerHTML = activeQueue.map(r =>
     '<div class="review-item">' +
     '<div class="ri-top"><a class="ri-issue" href="'+ISSUE_BASE+r.issue+'" target="_blank">#'+r.issue+'</a>' +
     '<span class="ri-app">'+esc(r.app)+'</span></div>' +
