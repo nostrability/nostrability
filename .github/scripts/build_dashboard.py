@@ -48,6 +48,9 @@ def parse_status(cell):
     cell = cell.strip()
     if not cell:
         return ""
+    # Normalize GitHub emoji shortcodes to Unicode before matching
+    cell = cell.replace(":white_check_mark:", "✅").replace(":heavy_check_mark:", "✅")
+    cell = cell.replace(":x:", "❌").replace(":negative_squared_cross_mark:", "❌")
     if "✅" in cell:
         if "partial" in cell.lower() or "(" in cell:
             return "p"
