@@ -404,6 +404,40 @@ def fetch_github_metadata(app_urls):
     return stars, languages
 
 
+def fetch_schemata_stats():
+    """Fetch schema and validator counts from nostrability/schemata."""
+    kind_schemas = 0
+    validator_langs = 0
+    try:
+        # Count kind-* directories in source tree
+        r = subprocess.run(
+            ["gh", "api", "repos/nostrability/schemata/git/trees/master?recursive=true",
+             "--jq", '[.tree[] | select(.type == "tree") | .path | select(test("^(nips|mips)/.*/kind-[^/]+$"))] | length'],
+            capture_output=True, text=True, timeout=15
+        )
+        if r.returncode == 0:
+            kind_schemas = int(r.stdout.strip())
+        # Count validator languages from VALIDATORS.md header row
+        r2 = subprocess.run(
+            ["gh", "api", "repos/nostrability/schemata/contents/VALIDATORS.md",
+             "--jq", ".content"],
+            capture_output=True, text=True, timeout=15
+        )
+        if r2.returncode == 0:
+            import base64
+            content = base64.b64decode(r2.stdout.strip()).decode("utf-8")
+            # First table header: | Function | JS (ref) | Rust | ... |
+            for line in content.splitlines():
+                if line.strip().startswith("| Function"):
+                    cols = [c.strip() for c in line.split("|") if c.strip()]
+                    validator_langs = len(cols) - 1  # subtract "Function" column
+                    break
+    except (subprocess.TimeoutExpired, ValueError) as e:
+        print(f"  WARNING: Failed to fetch schemata stats: {e}", file=sys.stderr)
+    print(f"Schemata: {kind_schemas} kind schemas, {validator_langs} validator languages")
+    return kind_schemas, validator_langs
+
+
 def _normalize_col_header(raw):
     """Strip markdown bold/links from a header cell for matching."""
     h = re.sub(r'\*\*([^*]+)\*\*', r'\1', raw).strip()
@@ -781,7 +815,8 @@ def process_issues(issues):
 # ── HTML Generation ───────────────────────────────────────────────────────────
 
 def render_dashboard(trackers, non_trackers, review_queue=None,
-                     app_urls=None, app_stars=None, app_langs=None, changelog=None):
+                     app_urls=None, app_stars=None, app_langs=None, changelog=None,
+                     schemata_kinds=0, schemata_validators=0):
     """Generate the full self-contained HTML dashboard."""
     build_time = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
     build_time_iso = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -1227,6 +1262,9 @@ const APP_LANGS = {langs_json};
 const APP_PLATFORMS = {platforms_json};
 const APP_CATEGORIES = {categories_json};
 const ISSUE_BASE = "{ISSUE_URL_BASE}";
+const SCHEMATA_KINDS = {schemata_kinds};
+const SCHEMATA_VALIDATORS = {schemata_validators};
+const SCHEMATA_URL = "https://github.com/nostrability/schemata";
 
 // ── Stats ──
 let sYes=0, sNo=0, sUnk=0;
@@ -1279,6 +1317,12 @@ if(kindSet.size > 0) {{
   statsHtml += '<div class="stat"><div class="num">'+kindSet.size+'</div><div class="label">Kinds</div></div>';
 }}
 statsHtml += '<div class="stat" style="cursor:pointer" onclick="switchToTab(\\x27issues\\x27)"><div class="num">'+ISSUES.length+'</div><div class="label">Issues</div></div>';
+if(SCHEMATA_KINDS > 0) {{
+  statsHtml += '<div class="stat" style="cursor:pointer" onclick="window.open(SCHEMATA_URL,\\x27_blank\\x27)"><div class="num" style="color:#e0a0ff">'+SCHEMATA_KINDS+'</div><div class="label">Schemas</div></div>';
+}}
+if(SCHEMATA_VALIDATORS > 0) {{
+  statsHtml += '<div class="stat" style="cursor:pointer" onclick="window.open(SCHEMATA_URL+\\x27/blob/master/VALIDATORS.md\\x27,\\x27_blank\\x27)"><div class="num" style="color:#e0a0ff">'+SCHEMATA_VALIDATORS+'</div><div class="label">Validators</div></div>';
+}}
 document.getElementById('stats-bar').innerHTML = statsHtml;
 
 document.getElementById('tc-trackers').textContent = '(' + DATA.length + ')';
@@ -2572,6 +2616,7 @@ def main():
     # Collect app URLs, fetch stars, gather platforms
     app_urls = collect_app_urls(trackers)
     app_stars, app_langs = fetch_github_metadata(app_urls)
+    schemata_kinds, schemata_validators = fetch_schemata_stats()
 
     # Diff against previous state for changelog
     prev_state = load_prev_state()
@@ -2584,7 +2629,8 @@ def main():
     feed_xml = generate_feed(trackers, changelog)
 
     html = render_dashboard(trackers, non_trackers, review_queue,
-                            app_urls, app_stars, app_langs, changelog)
+                            app_urls, app_stars, app_langs, changelog,
+                            schemata_kinds, schemata_validators)
     write_output(html, feed_xml, changelog)
     print("Done!")
 
