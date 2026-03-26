@@ -8,6 +8,8 @@ self-contained HTML dashboard at _site/index.html.
 Dependencies: Python 3.10+ stdlib only. Requires `gh` CLI authenticated.
 """
 
+import base64
+import binascii
 import json
 import os
 import re
@@ -424,7 +426,6 @@ def fetch_schemata_stats():
             capture_output=True, text=True, timeout=15
         )
         if r2.returncode == 0:
-            import base64
             content = base64.b64decode(r2.stdout.strip()).decode("utf-8")
             # First table header: | Function | JS (ref) | Rust | ... |
             for line in content.splitlines():
@@ -432,7 +433,7 @@ def fetch_schemata_stats():
                     cols = [c.strip() for c in line.split("|") if c.strip()]
                     validator_langs = len(cols) - 1  # subtract "Function" column
                     break
-    except (subprocess.TimeoutExpired, ValueError) as e:
+    except (subprocess.TimeoutExpired, ValueError, binascii.Error) as e:
         print(f"  WARNING: Failed to fetch schemata stats: {e}", file=sys.stderr)
     print(f"Schemata: {kind_schemas} kind schemas, {validator_langs} validator languages")
     return kind_schemas, validator_langs
