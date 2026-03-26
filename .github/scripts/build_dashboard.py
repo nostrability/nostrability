@@ -8,6 +8,8 @@ self-contained HTML dashboard at _site/index.html.
 Dependencies: Python 3.10+ stdlib only. Requires `gh` CLI authenticated.
 """
 
+import base64
+import binascii
 import json
 import os
 import re
@@ -139,6 +141,19 @@ GITHUB_REPO_FALLBACK = {
     "habla": "verbiricha/habla.news",
     "yakihonne": "YakiHonne/yakihonne-mobile-app",
     "citrine": "greenart7c3/Citrine",
+    "minibits": "minibits-cash/minibits_wallet",
+    "enuts": "cashubtc/eNuts",
+    "cashu.me": "cashubtc/cashu.me",
+    "kashir": "KashirApp/Kashir",
+    "nutstash": "cashubtc/nutstash",
+    "harbor": "HarborWallet/harbor",
+    "macadamia": "zeugmaster/macadamia",
+    "ngit-cli": "DanConwayDev/ngit-cli",
+    "ngit": "DanConwayDev/ngit-cli",
+    "zeus": "ZeusLN/zeus",
+    "gittr": "arbadacarbaYK/gittr",
+    "blitzwallet": "BlitzWallet/BlitzWallet",
+    "blitz": "BlitzWallet/BlitzWallet",
 }
 
 # App name (lowercase) -> list of platform tags
@@ -172,6 +187,20 @@ APP_PLATFORMS = {
     "nostria": ["web"],
     "0xchat": ["ios", "android"],
     "chachi": ["web"],
+    "minibits": ["android"],
+    "enuts": ["ios", "android"],
+    "cashu.me": ["web"],
+    "kashir": ["android"],
+    "nutstash": ["web"],
+    "harbor": ["desktop"],
+    "macadamia": ["ios"],
+    "phoenix": ["ios", "android"],
+    "breez": ["ios", "android"],
+    "strike": ["ios", "android", "web"],
+    "zeus": ["ios", "android"],
+    "blitzwallet": ["ios", "android"],
+    "blitz": ["ios", "android"],
+    "fedi": ["ios", "android"],
     "voyage": ["android"],
     "white noise": ["ios", "android"],
     "amber": ["android"],
@@ -194,6 +223,92 @@ APP_PLATFORMS = {
     "ndk": ["library"],
     "nostr-tools": ["library"],
     "rust-nostr": ["library"],
+}
+
+# App name (lowercase) -> primary category
+APP_CATEGORIES = {
+    # Social — kind-1 microblogging / feed clients
+    "damus": "Social", "amethyst": "Social", "primal": "Social",
+    "primal ios": "Social", "primal android": "Social", "primal web": "Social",
+    "coracle": "Social", "nostrudel": "Social", "gossip": "Social",
+    "snort": "Social", "iris": "Social", "nostur": "Social",
+    "notedeck": "Social", "lume": "Social", "nostrmo": "Social",
+    "jumble": "Social", "nostria": "Social", "nos": "Social",
+    "voyage": "Social", "highlighter": "Social", "grimoire": "Social",
+    "following-space": "Social", "nosotros": "Social", "stacker-news": "Social",
+    "openvibe": "Social", "lumilumi": "Social", "coolr": "Social",
+    "yana": "Social", "ccns": "Social", "divine": "Social",
+    # Publishing — long-form content creation (kind 30023)
+    "habla.news": "Publishing", "habla": "Publishing",
+    "yakihonne": "Publishing", "pareto": "Publishing",
+    "longform": "Publishing", "untype.app": "Publishing",
+    "comet.md": "Publishing", "texstr": "Publishing",
+    "notestack": "Publishing", "zap.cooking": "Publishing",
+    "decentnewsroom": "Publishing", "blogstack": "Publishing",
+    # Portal — read-only web renderers / gateways
+    "njump": "Portal", "notecrumbs": "Portal",
+    "nocomment": "Portal", "mostr": "Portal",
+    # Websites — static site hosting on nostr
+    "nsite": "Websites", "nsyte": "Websites", "npub.pro": "Websites",
+    "npub-pro": "Websites", "nsite-gateway": "Websites",
+    "nsite-cli": "Websites", "nsite-manager": "Websites",
+    # Wiki
+    "wikifreedia": "Wiki", "alexandria": "Wiki",
+    # Messaging — DMs, group chat (NIP-17, NIP-29)
+    "0xchat": "Messaging", "chachi": "Messaging",
+    "flotilla": "Messaging", "flotilla-budabit": "Messaging",
+    "bitchat": "Messaging", "white noise": "Messaging",
+    "keychat": "Messaging", "wisp": "Social",
+    "groups-app": "Messaging", "samiz": "Messaging",
+    # Media — photos, video, music
+    "olas": "Media", "fountain": "Media",
+    "animestr": "Media", "photostr": "Media", "pinstr": "Media",
+    "stemstr": "Media", "slidestr": "Media",
+    # Streaming — live video/audio (NIP-53)
+    "zap.stream": "Streaming", "zapstream": "Streaming",
+    "cornychat": "Streaming", "corny.chat": "Streaming",
+    "hivetalk": "Streaming", "nests": "Streaming", "shosho": "Streaming",
+    # Signer — key management (NIP-07/46/55)
+    "amber": "Signer", "nsec.app": "Signer", "nos2x": "Signer",
+    "gooti": "Signer", "nostash": "Signer", "nostria signer": "Signer",
+    "nowser": "Signer", "blockcore wallet": "Signer",
+    "alby": "Signer", "alby-extension": "Signer",
+    # Wallet — Lightning / ecash wallets
+    "alby-go": "Wallet", "alby-hub": "Wallet",
+    "zeus": "Wallet", "coinos": "Wallet",
+    "boardwalkcash": "Wallet", "nutsack": "Wallet",
+    "mutiny": "Wallet", "electrum": "Wallet",
+    "wallet-of-satoshi": "Wallet", "nutscash": "Wallet",
+    "minibits": "Wallet", "enuts": "Wallet", "cashu.me": "Wallet",
+    "kashir": "Wallet", "nutstash": "Wallet", "harbor": "Wallet",
+    "phoenix": "Wallet", "breez": "Wallet", "strike": "Wallet",
+    "lifpay": "Wallet", "lnw.cash": "Wallet", "nuts.cash": "Wallet",
+    "sovereign.app": "Wallet", "blitz": "Wallet", "blitzwallet": "Wallet",
+    "fedi": "Wallet", "macadamia": "Wallet",
+    # Commerce — marketplaces, P2P trading
+    "shopstr": "Commerce", "mostro": "Commerce",
+    "robosats": "Commerce", "hodlhodl": "Commerce",
+    "peach": "Commerce", "plebeian market": "Commerce",
+    "satshoot": "Commerce",
+    # Dev Tools — git tools (NIP-34), CLI, DVMs
+    "gitworkshop": "Dev Tools", "gitcitadel": "Dev Tools",
+    "ngit": "Dev Tools", "ngit-cli": "Dev Tools",
+    "gittr": "Dev Tools", "gitplaza": "Dev Tools",
+    "nak": "Dev Tools", "notebin": "Dev Tools",
+    "nostrdvm": "Dev Tools", "routstr": "Dev Tools",
+    "nostr-git-ui": "Dev Tools", "viewsource.win": "Dev Tools",
+    # App Store
+    "zapstore": "App Store",
+    # Search
+    "ants": "Search", "ants.sh": "Search",
+    "nos.today": "Search", "nos-today": "Search",
+    "noogle": "Search", "advanced-nostr-search": "Search",
+    # Calendar — NIP-52
+    "flockstr": "Calendar", "comingle": "Calendar",
+    # Blossom — media servers (NIP-B7)
+    "route96": "Blossom",
+    # Torrents — NIP-35
+    "dtan": "Torrents",
 }
 
 
@@ -237,8 +352,13 @@ def collect_app_urls(trackers):
     return app_urls
 
 
-def fetch_github_stars(app_urls):
-    """Fetch star counts for apps with GitHub repos. Returns {app_name: count}."""
+def fetch_github_metadata(app_urls):
+    """Fetch star counts and languages for apps with GitHub repos.
+
+    Returns (stars, languages) where:
+      stars = {app_name: count}
+      languages = {app_name: "Language"}
+    """
     # Collect unique repos
     repo_to_apps = {}
     for name, url in app_urls.items():
@@ -249,33 +369,74 @@ def fetch_github_stars(app_urls):
             repo_to_apps[repo].append(name)
 
     if not repo_to_apps:
-        return {}
+        return {}, {}
 
-    print(f"Fetching stars for {len(repo_to_apps)} GitHub repos...")
+    print(f"Fetching metadata for {len(repo_to_apps)} GitHub repos...")
     stars = {}
+    languages = {}
 
     def fetch_one(repo):
         try:
             r = subprocess.run(
-                ["gh", "api", f"repos/{repo}", "--jq", ".stargazers_count"],
+                ["gh", "api", f"repos/{repo}", "--jq", "[.stargazers_count, .language]"],
                 capture_output=True, text=True, timeout=10
             )
-            if r.returncode == 0 and r.stdout.strip().isdigit():
-                return repo, int(r.stdout.strip())
-        except Exception:
-            pass
-        return repo, None
+            if r.returncode == 0:
+                data = json.loads(r.stdout.strip())
+                if isinstance(data, list) and len(data) >= 2:
+                    return repo, data[0], data[1]
+                print(f"  WARNING: Unexpected metadata payload for {repo}: {r.stdout.strip()!r}", file=sys.stderr)
+            else:
+                print(f"  WARNING: gh api failed for {repo}: {r.stderr.strip()}", file=sys.stderr)
+        except (json.JSONDecodeError, subprocess.TimeoutExpired) as e:
+            print(f"  WARNING: Failed to fetch metadata for {repo}: {e}", file=sys.stderr)
+        return repo, None, None
 
     with ThreadPoolExecutor(max_workers=10) as pool:
         futures = [pool.submit(fetch_one, repo) for repo in repo_to_apps]
         for f in as_completed(futures):
-            repo, count = f.result()
-            if count is not None:
-                for app_name in repo_to_apps[repo]:
+            repo, count, lang = f.result()
+            for app_name in repo_to_apps.get(repo, []):
+                if count is not None:
                     stars[app_name] = count
+                if lang:
+                    languages[app_name] = lang
 
-    print(f"Got stars for {len(stars)} apps")
-    return stars
+    print(f"Got metadata for {len(stars)} apps ({len(languages)} with language)")
+    return stars, languages
+
+
+def fetch_schemata_stats():
+    """Fetch schema and validator counts from nostrability/schemata."""
+    kind_schemas = 0
+    validator_langs = 0
+    try:
+        # Count kind-* directories in source tree
+        r = subprocess.run(
+            ["gh", "api", "repos/nostrability/schemata/git/trees/master?recursive=true",
+             "--jq", '[.tree[] | select(.type == "tree") | .path | select(test("^(nips|mips)/.*/kind-[^/]+$"))] | length'],
+            capture_output=True, text=True, timeout=15
+        )
+        if r.returncode == 0:
+            kind_schemas = int(r.stdout.strip())
+        # Count validator languages from VALIDATORS.md header row
+        r2 = subprocess.run(
+            ["gh", "api", "repos/nostrability/schemata/contents/VALIDATORS.md",
+             "--jq", ".content"],
+            capture_output=True, text=True, timeout=15
+        )
+        if r2.returncode == 0:
+            content = base64.b64decode(r2.stdout.strip()).decode("utf-8")
+            # First table header: | Function | JS (ref) | Rust | ... |
+            for line in content.splitlines():
+                if line.strip().startswith("| Function"):
+                    cols = [c.strip() for c in line.split("|") if c.strip()]
+                    validator_langs = len(cols) - 1  # subtract "Function" column
+                    break
+    except (subprocess.TimeoutExpired, ValueError, binascii.Error) as e:
+        print(f"  WARNING: Failed to fetch schemata stats: {e}", file=sys.stderr)
+    print(f"Schemata: {kind_schemas} kind schemas, {validator_langs} validator languages")
+    return kind_schemas, validator_langs
 
 
 def _normalize_col_header(raw):
@@ -496,6 +657,12 @@ KNOWN_ALIASES = {
     "ndk": "NDK", "ndk (sdk)": "NDK", "rust-nostr": "rust-nostr", "applesauce": "Applesauce",
     "applesauce sdk": "Applesauce", "nak": "nak", "go-nostr": "go-nostr",
     "nostr-tools": "nostr-tools", "snstr": "SNSTR",
+    "minibits": "Minibits", "enuts": "eNuts", "cashu.me": "Cashu.me",
+    "kashir": "Kashir", "nutstash": "Nutstash", "harbor": "Harbor",
+    "phoenix": "Phoenix", "breez": "Breez", "strike": "Strike",
+    "macadamia": "Macadamia", "fedi": "Fedi",
+    "blitzwallet": "BlitzWallet", "blitz": "BlitzWallet",
+    "ngit-cli": "ngit", "nostrdvm": "NostrDVM",
 }
 
 
@@ -656,9 +823,11 @@ def process_issues(issues):
 # ── HTML Generation ───────────────────────────────────────────────────────────
 
 def render_dashboard(trackers, non_trackers, review_queue=None,
-                     app_urls=None, app_stars=None, changelog=None):
+                     app_urls=None, app_stars=None, app_langs=None, changelog=None,
+                     schemata_kinds=0, schemata_validators=0):
     """Generate the full self-contained HTML dashboard."""
     build_time = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+    build_time_iso = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
     # Compute category counts for filter chips
     cat_counts = {}
@@ -673,7 +842,9 @@ def render_dashboard(trackers, non_trackers, review_queue=None,
     relay_nips_json = json.dumps(sorted(RELAY_TAGGED_NIPS))
     urls_json = json.dumps(app_urls or {}, separators=(',', ':'))
     stars_json = json.dumps(app_stars or {}, separators=(',', ':'))
+    langs_json = json.dumps(app_langs or {}, separators=(',', ':'))
     platforms_json = json.dumps(APP_PLATFORMS, separators=(',', ':'))
+    categories_json = json.dumps(APP_CATEGORIES, separators=(',', ':'))
     changelog_json = json.dumps(changelog or [], separators=(',', ':')).replace('</','<\\/').replace('\u2028','\\u2028').replace('\u2029','\\u2029')
 
     return f'''<!DOCTYPE html>
@@ -701,6 +872,11 @@ def render_dashboard(trackers, non_trackers, review_queue=None,
   .header .build-time {{ color: var(--text2); font-size: 0.75rem; margin-top: 0.5rem; }}
   .header .build-time a {{ color: var(--accent); text-decoration: none; }}
   .header .build-time a:hover {{ text-decoration: underline; }}
+  .freshness-pill {{ display: inline-block; padding: 0.15rem 0.6rem; border-radius: 999px; font-size: 0.75rem;
+    font-weight: 600; letter-spacing: 0.02em; }}
+  .freshness-green {{ background: rgba(63,185,80,0.15); color: var(--green); }}
+  .freshness-yellow {{ background: rgba(210,153,34,0.15); color: var(--yellow); }}
+  .freshness-red {{ background: rgba(248,81,73,0.15); color: var(--red); }}
 
   .stats {{ display: flex; gap: 1rem; justify-content: center; flex-wrap: wrap;
     margin: 1.5rem auto; max-width: 1000px; }}
@@ -805,6 +981,27 @@ def render_dashboard(trackers, non_trackers, review_queue=None,
   .app-card .app-repo:hover {{ color: var(--accent); text-decoration: underline; }}
   .platform-badge {{ display: inline-block; font-size: 0.6rem; padding: 0.1rem 0.35rem; border-radius: 999px;
     background: var(--surface2); color: var(--text2); border: 1px solid var(--border); margin-left: 0.15rem; }}
+  .category-badge {{ display: inline-block; font-size: 0.6rem; padding: 0.1rem 0.4rem; border-radius: 999px;
+    font-weight: 500; margin-left: 0.15rem; white-space: nowrap; }}
+  .cat-social {{ background: rgba(30,95,138,0.15); color: #5ba3d9; }}
+  .cat-publishing {{ background: rgba(217,119,6,0.15); color: #d4a03a; }}
+  .cat-portal {{ background: rgba(107,114,128,0.15); color: #9ca3af; }}
+  .cat-websites {{ background: rgba(14,165,233,0.15); color: #38bdf8; }}
+  .cat-wiki {{ background: rgba(168,85,247,0.15); color: #c084fc; }}
+  .cat-messaging {{ background: rgba(34,197,94,0.15); color: #4ade80; }}
+  .cat-media {{ background: rgba(236,72,153,0.15); color: #f472b6; }}
+  .cat-streaming {{ background: rgba(239,68,68,0.15); color: #f87171; }}
+  .cat-signer {{ background: rgba(139,92,246,0.15); color: #a78bfa; }}
+  .cat-wallet {{ background: rgba(245,158,11,0.15); color: #fbbf24; }}
+  .cat-commerce {{ background: rgba(249,115,22,0.15); color: #fb923c; }}
+  .cat-dev-tools {{ background: rgba(99,102,241,0.15); color: #818cf8; }}
+  .cat-app-store {{ background: rgba(20,184,166,0.15); color: #2dd4bf; }}
+  .cat-search {{ background: rgba(6,182,212,0.15); color: #22d3ee; }}
+  .cat-calendar {{ background: rgba(16,185,129,0.15); color: #34d399; }}
+  .cat-blossom {{ background: rgba(244,114,182,0.15); color: #f9a8d4; }}
+  .cat-torrents {{ background: rgba(163,163,163,0.15); color: #a3a3a3; }}
+  .lang-badge {{ display: inline-block; font-size: 0.6rem; padding: 0.1rem 0.35rem; border-radius: 999px;
+    background: color-mix(in srgb, var(--accent) 15%, transparent); color: var(--accent); border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent); margin-left: 0.3rem; }}
   .detail-repo-link {{ color: var(--accent); text-decoration: none; font-size: 0.85rem; margin-right: 1rem; }}
   .detail-repo-link:hover {{ text-decoration: underline; }}
   .app-card .app-trackers {{ display: flex; flex-direction: column; gap: 0.3rem; }}
@@ -956,7 +1153,7 @@ def render_dashboard(trackers, non_trackers, review_queue=None,
   <h1><span>nostrability</span> interoperability dashboard</h1>
   <p class="subtitle">Live overview of Nostr app compatibility across NIPs and protocols</p>
   <div class="stats" id="stats-bar"></div>
-  <p class="build-time">Last updated: {build_time} · <a href="https://github.com/{REPO}">GitHub</a></p>
+  <p class="build-time"><span class="freshness-pill" id="freshness-pill" title="{build_time}" data-iso="{build_time_iso}"></span> · <a href="https://github.com/{REPO}">GitHub</a> · <a href="https://github.com/nostr-protocol/nips/">NIPs</a> · <a href="https://nostrhub.io/">NostrHub</a> · <a href="https://nostrability.github.io/sherlock/">Sherlock</a></p>
 </div>
 
 <div class="container">
@@ -980,6 +1177,7 @@ def render_dashboard(trackers, non_trackers, review_queue=None,
 
   <div class="panel" id="p-apps">
     <div class="filter-chips" id="entity-chips"></div>
+    <div class="filter-chips" id="category-chips"></div>
     <div class="filter-chips" id="platform-chips"></div>
     <div class="sort-controls">
       Sort:
@@ -999,6 +1197,7 @@ def render_dashboard(trackers, non_trackers, review_queue=None,
   </div>
 
   <div class="panel" id="p-matrix">
+    <div class="sort-controls" id="matrix-mode-toggle"></div>
     <div class="matrix-filters" id="matrix-filters"></div>
     <div class="matrix-container" id="matrix-container"></div>
   </div>
@@ -1019,6 +1218,12 @@ def render_dashboard(trackers, non_trackers, review_queue=None,
       <a href="feed.xml" style="color:var(--accent);text-decoration:none">&#x1F4E1; Atom feed</a> &mdash;
       subscribe for updates in your feed reader or bridge to Nostr via
       <a href="https://github.com/Asone/nostrss" style="color:var(--accent);text-decoration:none" target="_blank" rel="noopener">nostrss</a>
+      <br/>
+      <a href="https://github.com/nostr-protocol/nips/" style="color:var(--accent);text-decoration:none" target="_blank" rel="noopener">NIPs</a> &middot;
+      <a href="https://nostrhub.io/" style="color:var(--accent);text-decoration:none" target="_blank" rel="noopener">NostrHub</a> &middot;
+      <a href="https://github.com/hzrd149/blossom" style="color:var(--accent);text-decoration:none" target="_blank" rel="noopener">Blossom</a> &middot;
+      <a href="https://github.com/marmot-protocol/marmot" style="color:var(--accent);text-decoration:none" target="_blank" rel="noopener">Marmot</a> &middot;
+      <a href="https://nostrability.github.io/sherlock/" style="color:var(--accent);text-decoration:none" target="_blank" rel="noopener">Sherlock</a>
     </p>
   </div>
 </div>
@@ -1063,8 +1268,13 @@ const REVIEW_QUEUE = {review_json};
 const RELAY_NIPS = new Set({relay_nips_json});
 const APP_URLS = {urls_json};
 const APP_STARS = {stars_json};
+const APP_LANGS = {langs_json};
 const APP_PLATFORMS = {platforms_json};
+const APP_CATEGORIES = {categories_json};
 const ISSUE_BASE = "{ISSUE_URL_BASE}";
+const SCHEMATA_KINDS = {schemata_kinds};
+const SCHEMATA_VALIDATORS = {schemata_validators};
+const SCHEMATA_URL = "https://github.com/nostrability/schemata";
 
 // ── Stats ──
 let sYes=0, sNo=0, sUnk=0;
@@ -1098,25 +1308,31 @@ ISSUES.forEach(i => {{
 }});
 
 let statsHtml =
-  '<div class="stat blue"><div class="num">'+DATA.length+'</div><div class="label">Trackers</div></div>' +
-  '<div class="stat purple"><div class="num">'+clientSet.size+'</div><div class="label">Clients</div></div>';
+  '<div class="stat blue" style="cursor:pointer" onclick="switchToTab(\\x27trackers\\x27)"><div class="num">'+DATA.length+'</div><div class="label">Trackers</div></div>' +
+  '<div class="stat purple" style="cursor:pointer" onclick="switchToTab(\\x27apps\\x27);setEntityFilter(\\x27c\\x27)"><div class="num">'+clientSet.size+'</div><div class="label">Clients</div></div>';
 if(relaySet.size > 0) {{
-  statsHtml += '<div class="stat cyan"><div class="num">'+relaySet.size+'</div><div class="label">Relays</div></div>';
+  statsHtml += '<div class="stat cyan" style="cursor:pointer" onclick="switchToTab(\\x27apps\\x27);setEntityFilter(\\x27r\\x27)"><div class="num">'+relaySet.size+'</div><div class="label">Relays</div></div>';
 }}
 if(sdkSet.size > 0) {{
-  statsHtml += '<div class="stat"><div class="num" style="color:#f0883e">'+sdkSet.size+'</div><div class="label">SDKs</div></div>';
+  statsHtml += '<div class="stat" style="cursor:pointer" onclick="switchToTab(\\x27apps\\x27);setEntityFilter(\\x27s\\x27)"><div class="num" style="color:#f0883e">'+sdkSet.size+'</div><div class="label">SDKs</div></div>';
 }}
 statsHtml +=
-  '<div class="stat green"><div class="num">'+sYes+'</div><div class="label">Verified</div></div>' +
-  '<div class="stat red"><div class="num">'+sNo+'</div><div class="label">Missing</div></div>' +
-  '<div class="stat yellow"><div class="num">'+sUnk+'</div><div class="label">Unknown</div></div>';
+  '<div class="stat green" style="cursor:pointer" onclick="switchToTab(\\x27apps\\x27);setAppSort(\\x27yes\\x27)"><div class="num">'+sYes+'</div><div class="label">Verified</div></div>' +
+  '<div class="stat red" style="cursor:pointer" onclick="switchToTab(\\x27apps\\x27);setAppSort(\\x27yes\\x27)"><div class="num">'+sNo+'</div><div class="label">Missing</div></div>' +
+  '<div class="stat yellow" style="cursor:pointer" onclick="openReviewDrawer()"><div class="num">'+sUnk+'</div><div class="label">Unknown</div></div>';
 if(nipSet.size > 0) {{
   statsHtml += '<div class="stat" style="cursor:pointer" onclick="openNipOverlay()"><div class="num">'+nipSet.size+'</div><div class="label">NIPs</div></div>';
 }}
 if(kindSet.size > 0) {{
   statsHtml += '<div class="stat"><div class="num">'+kindSet.size+'</div><div class="label">Kinds</div></div>';
 }}
-statsHtml += '<div class="stat"><div class="num">'+ISSUES.length+'</div><div class="label">Issues</div></div>';
+statsHtml += '<div class="stat" style="cursor:pointer" onclick="switchToTab(\\x27issues\\x27)"><div class="num">'+ISSUES.length+'</div><div class="label">Issues</div></div>';
+if(SCHEMATA_KINDS > 0) {{
+  statsHtml += '<div class="stat" style="cursor:pointer" onclick="window.open(SCHEMATA_URL,\\x27_blank\\x27)"><div class="num" style="color:#e0a0ff">'+SCHEMATA_KINDS+'</div><div class="label">Schemas</div></div>';
+}}
+if(SCHEMATA_VALIDATORS > 0) {{
+  statsHtml += '<div class="stat" style="cursor:pointer" onclick="window.open(SCHEMATA_URL+\\x27/blob/master/VALIDATORS.md\\x27,\\x27_blank\\x27)"><div class="num" style="color:#e0a0ff">'+SCHEMATA_VALIDATORS+'</div><div class="label">Validators</div></div>';
+}}
 document.getElementById('stats-bar').innerHTML = statsHtml;
 
 document.getElementById('tc-trackers').textContent = '(' + DATA.length + ')';
@@ -1229,6 +1445,7 @@ function renderTrackers(filter) {{
 // ── App Rendering ──
 let appSort = 'trackers';
 let activeEntityFilter = null; // null = all, 'c' = clients, 'r' = relays
+let activeCategoryFilter = null; // null = all, or category string
 let activePlatformFilter = null; // null = all, 'web', 'ios', 'android', 'desktop', 'server'
 
 function fmtStars(n) {{ if(n>=1000) return (n/1000).toFixed(n>=10000?0:1).replace(/\\.0$/,'')+'k'; return String(n); }}
@@ -1251,11 +1468,13 @@ function buildAppMap() {{
   }}));
   // Determine final type, attach stars/platform/url per entity
   Object.values(appMap).forEach(a => {{
-    a.isRelay = a.relayVotes > a.clientVotes && a.relayVotes > (a.sdkVotes||0);
-    a.isSdk = (a.sdkVotes||0) > a.clientVotes && (a.sdkVotes||0) > a.relayVotes;
+    a.isRelay = a.relayVotes > a.clientVotes && a.relayVotes > a.sdkVotes;
+    a.isSdk = a.sdkVotes > a.clientVotes && a.sdkVotes > a.relayVotes;
     const key = a.name.toLowerCase();
     a.stars = APP_STARS[key] || 0;
+    a.lang = APP_LANGS[key] || '';
     a.platforms = APP_PLATFORMS[key] || [];
+    a.category = APP_CATEGORIES[key] || null;
     // Best URL: prefer APP_URLS (has fallbacks), then extracted URLs
     const ghUrl = (a.urls||[]).find(u => u.includes('github.com'));
     a.url = APP_URLS[key] || ghUrl || (a.urls||[])[0] || null;
@@ -1273,8 +1492,8 @@ function renderEntityChips() {{
   chips.innerHTML =
     '<span class="chip'+(activeEntityFilter===null?' active':'')+'" data-entity="all">All <span class="chip-count">'+allCount+'</span></span>' +
     '<span class="chip'+(activeEntityFilter==='c'?' active':'')+'" data-entity="c">Clients <span class="chip-count">'+cCount+'</span></span>' +
-    (sCount > 0 ? '<span class="chip'+(activeEntityFilter==='s'?' active':'')+'" data-entity="s">SDKs <span class="chip-count">'+sCount+'</span></span>' : '') +
-    '<span class="chip'+(activeEntityFilter==='r'?' active':'')+'" data-entity="r">Relays <span class="chip-count">'+rCount+'</span></span>';
+    (rCount > 0 ? '<span class="chip'+(activeEntityFilter==='r'?' active':'')+'" data-entity="r">Relays <span class="chip-count">'+rCount+'</span></span>' : '') +
+    (sCount > 0 ? '<span class="chip'+(activeEntityFilter==='s'?' active':'')+'" data-entity="s">SDKs <span class="chip-count">'+sCount+'</span></span>' : '');
   chips.querySelectorAll('.chip').forEach(chip => {{
     chip.addEventListener('click', () => {{
       const e = chip.dataset.entity;
@@ -1312,6 +1531,32 @@ function renderPlatformChips() {{
   }});
 }}
 
+function renderCategoryChips() {{
+  const chips = document.getElementById('category-chips');
+  const appMap = buildAppMap();
+  const allApps = Object.values(appMap);
+  const cats = {{}};
+  allApps.forEach(a => {{ if(a.category) cats[a.category] = (cats[a.category]||0) + 1; }});
+  const sorted = Object.entries(cats).sort((a,b) => b[1] - a[1]);
+  if(sorted.length === 0) {{ chips.innerHTML = ''; return; }}
+  const catClass = c => 'cat-' + c.toLowerCase().replace(/\\s+/g, '-');
+  chips.innerHTML =
+    '<span class="chip'+(activeCategoryFilter===null?' active':'')+'" data-cat="all">All</span>' +
+    sorted.map(([cat, count]) =>
+      '<span class="chip'+(activeCategoryFilter===cat?' active':'')+'" data-cat="'+cat+'">' +
+      '<span class="category-badge '+catClass(cat)+'">'+cat+'</span>' +
+      ' <span class="chip-count">'+count+'</span></span>'
+    ).join('');
+  chips.querySelectorAll('.chip').forEach(chip => {{
+    chip.addEventListener('click', () => {{
+      const c = chip.dataset.cat;
+      activeCategoryFilter = c === 'all' ? null : c;
+      renderCategoryChips();
+      renderApps(document.getElementById('search').value);
+    }});
+  }});
+}}
+
 function renderApps(filter) {{
   const grid = document.getElementById('app-grid');
   const fl = (filter||'').toLowerCase();
@@ -1320,7 +1565,11 @@ function renderApps(filter) {{
   let apps = Object.values(appMap);
   if(fl) apps = apps.filter(a => a.name.toLowerCase().includes(fl) ||
     a.trackers.some(t => t.title.toLowerCase().includes(fl)));
-  if(activeEntityFilter) apps = apps.filter(a => activeEntityFilter === 'r' ? a.isRelay : activeEntityFilter === 's' ? a.isSdk : (!a.isRelay && !a.isSdk));
+  if(activeEntityFilter) apps = apps.filter(a =>
+    activeEntityFilter === 'r' ? a.isRelay :
+    activeEntityFilter === 's' ? a.isSdk :
+    !a.isRelay && !a.isSdk);
+  if(activeCategoryFilter) apps = apps.filter(a => a.category === activeCategoryFilter);
   if(activePlatformFilter) apps = apps.filter(a => (a.platforms||[]).includes(activePlatformFilter));
 
   if(appSort === 'trackers') apps.sort((a,b) => b.trackers.length - a.trackers.length);
@@ -1339,7 +1588,10 @@ function renderApps(filter) {{
     const entityBadge = a.isRelay ? ' <span class="entity-badge relay">relay</span>'
                       : a.isSdk ? ' <span class="entity-badge sdk">sdk</span>' : '';
     const starsHtml = a.stars > 0 ? '<span class="app-stars">\\u2B50 '+fmtStars(a.stars)+'</span>' : '';
+    const langHtml = a.lang ? '<span class="lang-badge">'+esc(a.lang)+'</span>' : '';
     const platHtml = (a.platforms||[]).map(p => '<span class="platform-badge">'+esc(p)+'</span>').join('');
+    const catCls = a.category ? 'cat-' + a.category.toLowerCase().replace(/\\s+/g, '-') : '';
+    const catHtml = a.category ? ' <span class="category-badge '+catCls+'">'+esc(a.category)+'</span>' : '';
     const repoHtml = a.url ? '<a class="app-repo" href="'+esc(a.url)+'" target="_blank" rel="noopener" onclick="event.stopPropagation()">'+esc(a.url.replace(/^https?:\\/\\//,'').replace(/\\/$/,''))+'</a>' : '';
 
     const rows = a.trackers.slice(0,8).map(t => {{
@@ -1351,7 +1603,7 @@ function renderApps(filter) {{
     }}).join('');
 
     return '<div class="app-card" data-app="'+esc(a.name)+'">' +
-      '<div class="app-name">'+esc(a.name)+entityBadge+starsHtml+platHtml+'</div>' +
+      '<div class="app-name">'+esc(a.name)+entityBadge+starsHtml+langHtml+platHtml+catHtml+'</div>' +
       (repoHtml ? '<div style="margin-bottom:0.3rem">'+repoHtml+'</div>' : '') +
       '<div class="app-meta">'+a.trackers.length+' trackers \\u00b7 '+
       '<span style="color:var(--green)">'+totalY+'\\u2705</span> '+
@@ -1433,57 +1685,89 @@ function renderIssues(filter) {{
 
 // ── Matrix Rendering ──
 let matrixVisibleCols = null; // null = all visible; Set of issue numbers when filtered
+let matrixFilterMode = 'nip'; // 'nip' or 'kind'
 
 function buildMatrixFilters() {{
   const filtersEl = document.getElementById('matrix-filters');
+  const toggleEl = document.getElementById('matrix-mode-toggle');
 
-  // Collect all NIP labels across trackers (from labels + title fallback)
-  const nipMap = {{}};  // nip key -> {{ label, issues }}
-  function addNip(key, label, issueNum) {{
-    if(!nipMap[key]) nipMap[key] = {{ label: label, issues: [] }};
-    if(!nipMap[key].issues.includes(issueNum)) nipMap[key].issues.push(issueNum);
-  }}
-  DATA.forEach(t => {{
-    // From labels
-    (t.l || []).forEach(l => {{
-      if(l.toLowerCase().startsWith('nip-') || l.toLowerCase().startsWith('nip ')) {{
-        const key = l.toLowerCase().replace(/\\s+/g, '-');
-        addNip(key, l, t.n);
-      }}
-    }});
-    // Fallback: extract NIP references from title (e.g. "NIP-17 DMs" or "nip 51")
-    const titleMatches = t.t.match(/\\bnip[-\\s](\\d+[a-z0-9]*)\\b/gi) || [];
-    titleMatches.forEach(m => {{
-      const key = m.toLowerCase().replace(/\\s+/g, '-');
-      const label = key;  // e.g. "nip-17"
-      addNip(key, label, t.n);
+  // Render mode toggle
+  toggleEl.innerHTML = 'Filter by: ' +
+    '<span class="sort-btn'+(matrixFilterMode==='nip'?' active':'')+'" data-matrix-mode="nip">NIP</span>' +
+    '<span class="sort-btn'+(matrixFilterMode==='kind'?' active':'')+'" data-matrix-mode="kind">Kind</span>';
+  toggleEl.querySelectorAll('.sort-btn').forEach(btn => {{
+    btn.addEventListener('click', () => {{
+      const mode = btn.dataset.matrixMode;
+      if(mode === matrixFilterMode) return;
+      matrixFilterMode = mode;
+      matrixVisibleCols = null; // reset filter state on mode switch
+      buildMatrixFilters();
+      applyMatrixFilter();
     }});
   }});
 
-  const nipEntries = Object.entries(nipMap).sort((a,b) => {{
+  // Build label -> issue mapping based on mode
+  const labelMap = {{}};  // key -> {{ label, issues }}
+  function addLabel(key, label, issueNum) {{
+    if(!labelMap[key]) labelMap[key] = {{ label: label, issues: [] }};
+    if(!labelMap[key].issues.includes(issueNum)) labelMap[key].issues.push(issueNum);
+  }}
+
+  DATA.forEach(t => {{
+    (t.l || []).forEach(l => {{
+      const low = l.toLowerCase();
+      if(matrixFilterMode === 'nip') {{
+        if(low.startsWith('nip-') || low.startsWith('nip ')) {{
+          addLabel(low.replace(/\\s+/g, '-'), l, t.n);
+        }}
+      }} else {{
+        if(low.startsWith('kind')) {{
+          addLabel(low, l, t.n);
+        }}
+      }}
+    }});
+    if(matrixFilterMode === 'nip') {{
+      const titleMatches = t.t.match(/\\bnip[-\\s](\\d+[a-z0-9]*)\\b/gi) || [];
+      titleMatches.forEach(m => {{
+        const key = m.toLowerCase().replace(/\\s+/g, '-');
+        addLabel(key, key, t.n);
+      }});
+    }} else {{
+      const kindMatches = t.t.match(/\\bkind\\s*(\\d+)\\b/gi) || [];
+      kindMatches.forEach(m => {{
+        const key = m.toLowerCase().replace(/\\s+/g, ' ');
+        addLabel(key, key, t.n);
+      }});
+    }}
+  }});
+
+  const entries = Object.entries(labelMap).sort((a,b) => {{
     const na = parseInt(a[0].replace(/\\D/g,''))||999;
     const nb = parseInt(b[0].replace(/\\D/g,''))||999;
     return na - nb;
   }});
 
+  const filterLabel = matrixFilterMode === 'nip' ? 'Filter columns by NIP' : 'Filter columns by Kind';
   let html = '<div class="filter-section">';
-  html += '<span class="filter-label">Filter columns by NIP</span>';
+  html += '<span class="filter-label">'+filterLabel+'</span>';
   html += '<div class="filter-chips">';
-  const rnIssues = DATA.filter(t => t.rn).map(t => t.n);
   html += '<span class="chip active" data-mfilter="all">All <span class="chip-count">'+DATA.length+'</span></span>';
   html += '<span class="chip" data-mfilter="clear">None</span>';
-  if(rnIssues.length > 0) {{
-    html += '<span class="chip" data-mfilter="nip" data-nip="relay-nips" data-issues="'+rnIssues.join(',')+'" style="border-color:#00bcd4;color:#00bcd4">Relay NIPs <span class="chip-count">'+rnIssues.length+'</span></span>';
+  if(matrixFilterMode === 'nip') {{
+    const rnIssues = DATA.filter(t => t.rn).map(t => t.n);
+    if(rnIssues.length > 0) {{
+      html += '<span class="chip" data-mfilter="item" data-issues="'+rnIssues.join(',')+'" style="border-color:#00bcd4;color:#00bcd4">Relay NIPs <span class="chip-count">'+rnIssues.length+'</span></span>';
+    }}
   }}
-  nipEntries.forEach(([key, val]) => {{
-    html += '<span class="chip" data-mfilter="nip" data-nip="'+esc(key)+'" data-issues="'+val.issues.join(',')+'">'+esc(val.label)+' <span class="chip-count">'+val.issues.length+'</span></span>';
+  entries.forEach(([key, val]) => {{
+    html += '<span class="chip" data-mfilter="item" data-issues="'+val.issues.join(',')+'">'+esc(val.label)+' <span class="chip-count">'+val.issues.length+'</span></span>';
   }});
-  // Add "unlabeled" chip for trackers with no NIP label
+  // Add "unlabeled/other" chip
   const labeledIssues = new Set();
-  nipEntries.forEach(([k,v]) => v.issues.forEach(n => labeledIssues.add(n)));
+  entries.forEach(([k,v]) => v.issues.forEach(n => labeledIssues.add(n)));
   const unlabeled = DATA.filter(t => !labeledIssues.has(t.n));
   if(unlabeled.length) {{
-    html += '<span class="chip" data-mfilter="nip" data-nip="unlabeled" data-issues="'+unlabeled.map(t=>t.n).join(',')+'">Other <span class="chip-count">'+unlabeled.length+'</span></span>';
+    html += '<span class="chip" data-mfilter="item" data-issues="'+unlabeled.map(t=>t.n).join(',')+'">Other <span class="chip-count">'+unlabeled.length+'</span></span>';
   }}
   html += '</div></div>';
 
@@ -1501,20 +1785,17 @@ function buildMatrixFilters() {{
         matrixVisibleCols = new Set();
         filtersEl.querySelectorAll('.chip').forEach(c => c.classList.remove('active'));
         chip.classList.add('active');
-      }} else if(mode === 'nip') {{
-        // Toggle this NIP chip
+      }} else if(mode === 'item') {{
         const issueNums = chip.dataset.issues.split(',').map(Number);
         const allChip = filtersEl.querySelector('[data-mfilter="all"]');
         const clearChip = filtersEl.querySelector('[data-mfilter="clear"]');
 
-        // If currently "all", switch to only this NIP
         if(matrixVisibleCols === null) {{
           matrixVisibleCols = new Set(issueNums);
           allChip.classList.remove('active');
           clearChip.classList.remove('active');
           chip.classList.add('active');
         }} else {{
-          // Toggle: add or remove these issues
           if(chip.classList.contains('active')) {{
             issueNums.forEach(n => matrixVisibleCols.delete(n));
             chip.classList.remove('active');
@@ -1524,11 +1805,10 @@ function buildMatrixFilters() {{
           }}
           allChip.classList.remove('active');
           clearChip.classList.remove('active');
-          // If all are now selected, switch back to "all"
           if(matrixVisibleCols.size >= DATA.length) {{
             matrixVisibleCols = null;
             allChip.classList.add('active');
-            filtersEl.querySelectorAll('[data-mfilter="nip"]').forEach(c => c.classList.remove('active'));
+            filtersEl.querySelectorAll('[data-mfilter="item"]').forEach(c => c.classList.remove('active'));
           }}
           if(matrixVisibleCols && matrixVisibleCols.size === 0) {{
             clearChip.classList.add('active');
@@ -1641,10 +1921,12 @@ function openDetail(num) {{
   const clients = t.r.filter(r => r.tp === 'c');
   const sdks = t.r.filter(r => r.tp === 's');
   const relays = t.r.filter(r => r.tp === 'r');
-  const colSpan = t.h.length + 1;
+  const infoCols = ['caching','comment','comments','notes','note'];
+  const visibleH = t.h.filter(h => !infoCols.includes(h.toLowerCase().trim()));
+  const colSpan = visibleH.length + 1;
 
   let html = '<thead><tr><th>App</th>';
-  t.h.forEach(h => html += '<th>'+esc(h)+'</th>');
+  visibleH.forEach(h => html += '<th>'+esc(h)+'</th>');
   html += '</tr></thead><tbody>';
 
   function renderDetailRows(rows) {{
@@ -1652,7 +1934,7 @@ function openDetail(num) {{
       const rBadge = r.tp === 'r' ? ' <span class="entity-badge relay">relay</span>'
                    : r.tp === 's' ? ' <span class="entity-badge sdk">sdk</span>' : '';
       html += '<tr><td><strong>'+esc(r.a)+'</strong>'+rBadge+'</td>';
-      t.h.forEach(h => {{
+      visibleH.forEach(h => {{
         const v = r.c[h] || '';
         if(v==='y') html += '<td class="cell-y">\\u2705</td>';
         else if(v==='n') html += '<td class="cell-n">\\u274c</td>';
@@ -1899,6 +2181,20 @@ function switchToTab(tab) {{
   renderCrossTabResults(val);
 }}
 
+function setEntityFilter(type) {{
+  activeEntityFilter = type;
+  renderEntityChips();
+  renderApps(document.getElementById('search').value);
+}}
+
+function setAppSort(sort) {{
+  appSort = sort;
+  document.querySelectorAll('.sort-btn').forEach(b => {{
+    b.classList.toggle('active', b.dataset.sort === sort);
+  }});
+  renderApps(document.getElementById('search').value);
+}}
+
 // ── Search ──
 let searchTimeout;
 document.getElementById('search').addEventListener('input', e => {{
@@ -1958,10 +2254,25 @@ document.addEventListener('click', function(e) {{
   switchToTab('trackers');
 }});
 
+// ── Freshness pill ──
+(function() {{
+  const pill = document.getElementById('freshness-pill');
+  if(!pill) return;
+  const iso = pill.dataset.iso;
+  if(!iso) return;
+  const diff = Date.now() - new Date(iso).getTime();
+  const hrs = diff / 3600000;
+  pill.textContent = 'Updated ' + timeAgo(iso);
+  if(hrs < 24) pill.classList.add('freshness-green');
+  else if(hrs < 168) pill.classList.add('freshness-yellow');
+  else pill.classList.add('freshness-red');
+}})();
+
 // ── Init ──
 renderReviewQueue();
 renderTrackers();
 renderEntityChips();
+renderCategoryChips();
 renderPlatformChips();
 renderApps();
 renderIssueChips();
@@ -2164,10 +2475,11 @@ def save_state(trackers):
     print(f"Saved state for {len(state)} trackers to {STATE_PATH}")
 
 
-def diff_trackers(trackers, prev_state):
+def diff_trackers(trackers, prev_state, app_langs=None):
     """Compare current trackers against previous state. Returns changelog entries."""
     changelog = []
     now_iso = datetime.now(timezone.utc).isoformat()
+    langs = app_langs or {}
 
     for t in trackers:
         num = str(t["n"])
@@ -2176,13 +2488,16 @@ def diff_trackers(trackers, prev_state):
         prev = prev_state.get(num)
 
         if not prev:
-            # New tracker
+            # New tracker — collect languages from all apps
+            app_names = [r["a"] for r in t.get("r", [])]
+            entry_langs = sorted({langs[a.lower()].lower() for a in app_names if langs.get(a.lower())})
             detail = f"New tracker with {len(t['r'])} implementations" if t["r"] else "New tracker"
             changelog.append({
                 "date": t.get("u", now_iso),
                 "issue": t["n"],
                 "title": title,
                 "detail": detail,
+                "langs": entry_langs,
             })
             continue
 
@@ -2212,11 +2527,15 @@ def diff_trackers(trackers, prev_state):
             details.append(f"Updated: {', '.join(changed[:5])}")
 
         if details:
+            # Collect languages for apps mentioned in this entry
+            mentioned = new_apps + changed
+            entry_langs = sorted({langs[a.lower()].lower() for a in mentioned if langs.get(a.lower())})
             changelog.append({
                 "date": t.get("u", now_iso),
                 "issue": t["n"],
                 "title": title,
                 "detail": "; ".join(details),
+                "langs": entry_langs,
             })
 
     changelog.sort(key=lambda e: e["date"], reverse=True)
@@ -2325,11 +2644,12 @@ def main():
 
     # Collect app URLs, fetch stars, gather platforms
     app_urls = collect_app_urls(trackers)
-    app_stars = fetch_github_stars(app_urls)
+    app_stars, app_langs = fetch_github_metadata(app_urls)
+    schemata_kinds, schemata_validators = fetch_schemata_stats()
 
     # Diff against previous state for changelog
     prev_state = load_prev_state()
-    changelog = diff_trackers(trackers, prev_state)
+    changelog = diff_trackers(trackers, prev_state, app_langs)
     if changelog:
         print(f"Generated {len(changelog)} changelog entries")
     save_state(trackers)
@@ -2338,7 +2658,8 @@ def main():
     feed_xml = generate_feed(trackers, changelog)
 
     html = render_dashboard(trackers, non_trackers, review_queue,
-                            app_urls, app_stars, changelog)
+                            app_urls, app_stars, app_langs, changelog,
+                            schemata_kinds, schemata_validators)
     write_output(html, feed_xml, changelog)
     print("Done!")
 

@@ -35,9 +35,15 @@ for entry in entries[:5]:  # max 5 per build to avoid spam
     title = entry['title']
     detail = entry['detail']
     issue = entry['issue']
+    entry_langs = entry.get('langs', [])
     url = f'https://github.com/nostrability/nostrability/issues/{issue}'
 
-    content = f'{title}\n\n{detail}\n\n{url}\n\n#nostrability #interop'
+    lang_hashtags = ' '.join(f'#{lang}' for lang in entry_langs)
+    hashtags = '#nostrability #interop'
+    if lang_hashtags:
+        hashtags += ' ' + lang_hashtags
+
+    content = f'{title}\n\n{detail}\n\n{url}\n\n{hashtags}'
 
     cmd = [
         'nak', 'event', '-k', '1',
@@ -46,7 +52,10 @@ for entry in entries[:5]:  # max 5 per build to avoid spam
         '-t', 't=nostrability',
         '-t', 't=interop',
         '-t', f'r={url}',
-    ] + '$RELAYS'.split()
+    ]
+    for lang in entry_langs:
+        cmd += ['-t', f't={lang}']
+    cmd += '$RELAYS'.split()
 
     result = subprocess.run(cmd, capture_output=True, text=True)
     if result.returncode == 0:
