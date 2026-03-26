@@ -427,7 +427,7 @@ def fetch_schemata_stats():
             for p in paths:
                 parts = p.split("/")
                 if len(parts) >= 2:
-                    schemata_nips.add(parts[1])  # e.g. "nip-52"
+                    schemata_nips.add("/".join(parts[:2]))  # e.g. "nips/nip-52", "mips/mip-00"
         # Count validator languages from VALIDATORS.md header row
         r2 = subprocess.run(
             ["gh", "api", "repos/nostrability/schemata/contents/VALIDATORS.md",
@@ -1987,11 +1987,13 @@ function openDetail(num) {{
   document.getElementById('detail-link').textContent = 'View on GitHub \\u2192';
 
   const schemaLink = document.getElementById('detail-schema-link');
-  const nipLabel = (t.l || []).find(l => /^nip-\\d/.test(l));
-  if(nipLabel) {{
-    const nipDir = nipLabel.toLowerCase().replace(/\\s+/g, '-');
-    if(SCHEMATA_NIPS.has(nipDir)) {{
-      schemaLink.href = SCHEMATA_URL + '/tree/master/nips/' + nipDir;
+  const specLabel = (t.l || []).find(l => /^(nip|mip)-\\d/i.test(l));
+  if(specLabel) {{
+    const dir = specLabel.toLowerCase().replace(/\\s+/g, '-');
+    const prefix = dir.startsWith('mip-') ? 'mips' : 'nips';
+    const schemataPath = prefix + '/' + dir;
+    if(SCHEMATA_NIPS.has(schemataPath)) {{
+      schemaLink.href = SCHEMATA_URL + '/tree/master/' + schemataPath;
       schemaLink.style.display = '';
     }} else {{
       schemaLink.style.display = 'none';
