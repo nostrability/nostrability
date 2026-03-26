@@ -471,19 +471,28 @@ def fetch_sherlock_stats():
                 data = json.loads(resp.read())
 
             if "schema_fail_pct" in data:
-                # summary.json format
+                # summary.json format (new)
                 try:
                     schema_fail_pct = float(data.get("schema_fail_pct", 0))
                 except (ValueError, TypeError) as e:
                     print(f"  WARNING: malformed summary.json values: {e}", file=sys.stderr)
-                    schema_fail_pct = 0.0
-            else:
-                # findings.json format (fallback)
+                    continue
+            elif "scan_coverage" in data:
+                # findings.json format
                 sc = data.get("scan_coverage", {})
                 total_valid = int(sc.get("total_valid", 0))
                 total_invalid = int(sc.get("total_invalid", 0))
                 validated = total_valid + total_invalid
                 schema_fail_pct = round(total_invalid / validated * 100, 1) if validated > 0 else 0.0
+            elif "total_valid" in data and "total_invalid" in data:
+                # summary.json format (old — top-level counts)
+                total_valid = int(data.get("total_valid", 0))
+                total_invalid = int(data.get("total_invalid", 0))
+                validated = total_valid + total_invalid
+                schema_fail_pct = round(total_invalid / validated * 100, 1) if validated > 0 else 0.0
+            else:
+                print(f"  WARNING: {path} has unrecognized format, skipping", file=sys.stderr)
+                continue
             break
         except Exception as e:
             print(f"  WARNING: Failed to fetch {path}: {e}", file=sys.stderr)
