@@ -1,6 +1,8 @@
 name: Deploy Dashboard
 
 on:
+  schedule:
+    - cron: '30 6 * * *'  # Daily at 06:30 UTC — rebuilds dashboard and publishes to Nostr
   issues:
     types: [opened, edited, deleted, closed, reopened, labeled, unlabeled]
   issue_comment:
@@ -44,7 +46,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: python3 .github/scripts/build_dashboard.py
       - name: Publish updates to Nostr
-        if: github.event_name != 'push'
+        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
         env:
           NOSTRABILITY_NSEC: ${{ secrets.NOSTRABILITY_NSEC }}
         run: bash .github/scripts/publish_to_nostr.sh
