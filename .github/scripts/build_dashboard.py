@@ -413,15 +413,21 @@ def fetch_schemata_stats():
     """Fetch schema and validator counts from nostrability/schemata."""
     kind_schemas = 0
     validator_langs = 0
+    schemata_nips = set()
     try:
-        # Count kind-* directories in source tree
+        # Fetch kind-* directory paths from source tree
         r = subprocess.run(
             ["gh", "api", "repos/nostrability/schemata/git/trees/master?recursive=true",
-             "--jq", '[.tree[] | select(.type == "tree") | .path | select(test("^(nips|mips)/.*/kind-[^/]+$"))] | length'],
+             "--jq", '[.tree[] | select(.type == "tree") | .path | select(test("^(nips|mips)/.*/kind-[^/]+$"))]'],
             capture_output=True, text=True, timeout=15
         )
         if r.returncode == 0:
-            kind_schemas = int(r.stdout.strip())
+            paths = json.loads(r.stdout.strip())
+            kind_schemas = len(paths)
+            for p in paths:
+                parts = p.split("/")
+                if len(parts) >= 2:
+                    schemata_nips.add(parts[1])  # e.g. "nip-52"
         # Count validator languages from VALIDATORS.md header row
         r2 = subprocess.run(
             ["gh", "api", "repos/nostrability/schemata/contents/VALIDATORS.md",
@@ -438,8 +444,8 @@ def fetch_schemata_stats():
                     break
     except (subprocess.TimeoutExpired, ValueError, binascii.Error) as e:
         print(f"  WARNING: Failed to fetch schemata stats: {e}", file=sys.stderr)
-    print(f"Schemata: {kind_schemas} kind schemas, {validator_langs} validator languages")
-    return kind_schemas, validator_langs
+    print(f"Schemata: {kind_schemas} kind schemas, {validator_langs} validator languages, {len(schemata_nips)} NIPs")
+    return kind_schemas, validator_langs, schemata_nips
 
 
 def fetch_sherlock_stats():
@@ -877,7 +883,7 @@ def process_issues(issues):
 def render_dashboard(trackers, non_trackers, review_queue=None,
                      app_urls=None, app_stars=None, app_langs=None, changelog=None,
                      schemata_kinds=0, schemata_validators=0,
-                     sherlock_fail_pct=0.0):
+                     sherlock_fail_pct=0.0, schemata_nips=None):
     """Generate the full self-contained HTML dashboard."""
     build_time = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
     build_time_iso = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -893,6 +899,7 @@ def render_dashboard(trackers, non_trackers, review_queue=None,
     cat_counts_json = json.dumps(cat_counts, separators=(',', ':'))
     review_json = json.dumps(review_queue or [], separators=(',', ':'))
     relay_nips_json = json.dumps(sorted(RELAY_TAGGED_NIPS))
+    schemata_nips_json = json.dumps(sorted(schemata_nips or set()))
     urls_json = json.dumps(app_urls or {}, separators=(',', ':'))
     stars_json = json.dumps(app_stars or {}, separators=(',', ':'))
     langs_json = json.dumps(app_langs or {}, separators=(',', ':'))
@@ -1288,6 +1295,7 @@ def render_dashboard(trackers, non_trackers, review_queue=None,
     <div style="display:flex;gap:0.5rem;align-items:center;flex-wrap:wrap;margin-top:0.25rem">
       <a class="detail-repo-link" id="detail-repo-link" href="#" target="_blank" style="display:none">&#x2197; View repo</a>
       <a class="issue-link" id="detail-link" href="#" target="_blank">View on GitHub &#x2192;</a>
+      <a class="issue-link" id="detail-schema-link" href="#" target="_blank" style="display:none;color:#e0a0ff">View schemas &#x2192;</a>
     </div>
     <table class="detail-table" id="detail-table"></table>
   </div>
@@ -1328,6 +1336,7 @@ const ISSUE_BASE = "{ISSUE_URL_BASE}";
 const SCHEMATA_KINDS = {schemata_kinds};
 const SCHEMATA_VALIDATORS = {schemata_validators};
 const SCHEMATA_URL = "https://github.com/nostrability/schemata";
+const SCHEMATA_NIPS = new Set({schemata_nips_json});
 const SHERLOCK_FAIL_PCT = {sherlock_fail_pct};
 const SHERLOCK_URL = "https://nostrability.github.io/sherlock/";
 
@@ -1977,6 +1986,20 @@ function openDetail(num) {{
   document.getElementById('detail-link').href = ISSUE_BASE + t.n;
   document.getElementById('detail-link').textContent = 'View on GitHub \\u2192';
 
+  const schemaLink = document.getElementById('detail-schema-link');
+  const nipLabel = (t.l || []).find(l => /^nip-\\d/.test(l));
+  if(nipLabel) {{
+    const nipDir = nipLabel.toLowerCase().replace(/\\s+/g, '-');
+    if(SCHEMATA_NIPS.has(nipDir)) {{
+      schemaLink.href = SCHEMATA_URL + '/tree/master/nips/' + nipDir;
+      schemaLink.style.display = '';
+    }} else {{
+      schemaLink.style.display = 'none';
+    }}
+  }} else {{
+    schemaLink.style.display = 'none';
+  }}
+
   const clients = t.r.filter(r => r.tp === 'c');
   const sdks = t.r.filter(r => r.tp === 's');
   const relays = t.r.filter(r => r.tp === 'r');
@@ -2038,6 +2061,7 @@ function openAppDetail(name) {{
   }}
   document.getElementById('detail-link').href = ISSUE_BASE;
   document.getElementById('detail-link').textContent = 'Browse all issues \\u2192';
+  document.getElementById('detail-schema-link').style.display = 'none';
 
   let html = '<thead><tr><th>Tracker</th><th>Status</th></tr></thead><tbody>';
   app.trackers.forEach(t => {{
@@ -2060,6 +2084,7 @@ function openAppDetail(name) {{
 function closeDetail() {{
   document.getElementById('detail-overlay').classList.remove('open');
   document.getElementById('detail-link').textContent = 'View on GitHub \\u2192';
+  document.getElementById('detail-schema-link').style.display = 'none';
 }}
 
 document.getElementById('detail-overlay').addEventListener('click', e => {{
@@ -2704,7 +2729,7 @@ def main():
     # Collect app URLs, fetch stars, gather platforms
     app_urls = collect_app_urls(trackers)
     app_stars, app_langs = fetch_github_metadata(app_urls)
-    schemata_kinds, schemata_validators = fetch_schemata_stats()
+    schemata_kinds, schemata_validators, schemata_nips = fetch_schemata_stats()
     sherlock_fail_pct = fetch_sherlock_stats()
 
     # Diff against previous state for changelog
@@ -2720,7 +2745,7 @@ def main():
     html = render_dashboard(trackers, non_trackers, review_queue,
                             app_urls, app_stars, app_langs, changelog,
                             schemata_kinds, schemata_validators,
-                            sherlock_fail_pct)
+                            sherlock_fail_pct, schemata_nips)
     write_output(html, feed_xml, changelog)
     print("Done!")
 
