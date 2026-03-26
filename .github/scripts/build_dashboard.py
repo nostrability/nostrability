@@ -443,29 +443,55 @@ def fetch_schemata_stats():
 
 
 def fetch_sherlock_stats():
-    """Fetch scan coverage stats from nostrability/sherlock findings.json."""
+    """Fetch scan coverage stats from nostrability/sherlock summary.json (~200B).
+
+    Falls back to the full findings.json (7MB) if summary.json is not yet available.
+    """
     events_scanned = 0
     scan_kinds = 0
-    try:
-        # Use git blob + jq to extract just scan_coverage without downloading 7MB
-        r = subprocess.run(
-            ["gh", "api", "repos/nostrability/sherlock/contents/data/findings.json",
-             "--jq", ".download_url"],
-            capture_output=True, text=True, timeout=10
-        )
-        if r.returncode != 0 or not r.stdout.strip():
-            return events_scanned, scan_kinds
-        # Fetch raw file and extract scan_coverage with python
-        import urllib.request
-        url = r.stdout.strip()
-        req = urllib.request.Request(url, headers={"User-Agent": "nostrability-dashboard"})
-        with urllib.request.urlopen(req, timeout=30) as resp:
-            data = json.loads(resp.read())
-            sc = data.get("scan_coverage", {})
-            events_scanned = sc.get("total_events", 0)
-            scan_kinds = len(sc.get("kinds_scanned", []))
-    except Exception as e:
-        print(f"  WARNING: Failed to fetch sherlock stats: {e}", file=sys.stderr)
+    import urllib.request
+
+    for path in ("data/summary.json", "data/findings.json"):
+        try:
+            r = subprocess.run(
+                ["gh", "api", f"repos/nostrability/sherlock/contents/{path}",
+                 "--jq", ".download_url"],
+                capture_output=True, text=True, timeout=10
+            )
+            if r.returncode != 0 or not r.stdout.strip():
+                print(
+                    f"  WARNING: gh api lookup for {path} failed"
+                    f" (rc={r.returncode}, stderr={r.stderr.strip()!r},"
+                    f" stdout={r.stdout.strip()!r})",
+                    file=sys.stderr,
+                )
+                continue
+            url = r.stdout.strip()
+            req = urllib.request.Request(url, headers={"User-Agent": "nostrability-dashboard"})
+            with urllib.request.urlopen(req, timeout=30) as resp:
+                data = json.loads(resp.read())
+
+            if "kinds_scanned_count" in data:
+                # summary.json format
+                try:
+                    events_scanned = int(data.get("total_events", 0))
+                    scan_kinds = int(data.get("kinds_scanned_count", 0))
+                except (ValueError, TypeError) as e:
+                    print(f"  WARNING: malformed summary.json values: {e}", file=sys.stderr)
+                    events_scanned, scan_kinds = 0, 0
+            else:
+                # findings.json format (fallback)
+                sc = data.get("scan_coverage", {})
+                try:
+                    events_scanned = int(sc.get("total_events", 0))
+                except (ValueError, TypeError) as e:
+                    print(f"  WARNING: malformed total_events in findings.json: {e}", file=sys.stderr)
+                    events_scanned = 0
+                ks = sc.get("kinds_scanned", [])
+                scan_kinds = len(ks) if isinstance(ks, list) else 0
+            break
+        except Exception as e:
+            print(f"  WARNING: Failed to fetch {path}: {e}", file=sys.stderr)
     print(f"Sherlock: {events_scanned} events scanned, {scan_kinds} kinds")
     return events_scanned, scan_kinds
 
