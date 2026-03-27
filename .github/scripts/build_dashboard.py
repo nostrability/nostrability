@@ -1055,6 +1055,22 @@ def render_dashboard(trackers, non_trackers, review_queue=None,
   .cat-torrents {{ background: rgba(163,163,163,0.15); color: #a3a3a3; }}
   .lang-badge {{ display: inline-block; font-size: 0.6rem; padding: 0.1rem 0.35rem; border-radius: 999px;
     background: color-mix(in srgb, var(--accent) 15%, transparent); color: var(--accent); border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent); margin-left: 0.3rem; }}
+
+  /* Languages tab */
+  .lang-card {{ background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+    padding: 1.25rem; margin-bottom: 1rem; transition: border-color 0.3s; }}
+  .lang-card.lang-highlighted {{ border-color: var(--accent); box-shadow: 0 0 12px rgba(88,166,255,0.2); }}
+  .lang-card-header {{ display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.75rem;
+    padding-bottom: 0.5rem; border-bottom: 1px solid var(--border); }}
+  .lang-card-title {{ font-size: 1.1rem; font-weight: 700; color: var(--accent); }}
+  .lang-card-count {{ font-size: 0.85rem; color: var(--text2); }}
+  .lang-app-list {{ display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 0.4rem; }}
+  .lang-app-row {{ display: flex; justify-content: space-between; align-items: center; padding: 0.4rem 0.6rem;
+    border-radius: 6px; transition: background 0.15s; }}
+  .lang-app-row:hover {{ background: var(--surface2); }}
+  .lang-app-name {{ font-size: 0.9rem; font-weight: 500; }}
+  .lang-app-stats {{ font-size: 0.75rem; color: var(--text2); white-space: nowrap; }}
+
   .detail-repo-link {{ color: var(--accent); text-decoration: none; font-size: 0.85rem; margin-right: 1rem; }}
   .detail-repo-link:hover {{ text-decoration: underline; }}
   .app-card .app-trackers {{ display: flex; flex-direction: column; gap: 0.3rem; }}
@@ -1214,6 +1230,7 @@ def render_dashboard(trackers, non_trackers, review_queue=None,
     <div class="tab active" data-tab="trackers">Trackers <span class="tab-count" id="tc-trackers"></span></div>
     <div class="tab" data-tab="apps">Apps <span class="tab-count" id="tc-apps"></span></div>
     <div class="tab" data-tab="issues">Issues <span class="tab-count" id="tc-issues"></span></div>
+    <div class="tab" data-tab="languages">Languages</div>
     <div class="tab" data-tab="matrix">Matrix</div>
     <div class="tab" data-tab="stars">Stars</div>
     <div class="tab" data-tab="whats-new">What's New</div>
@@ -1247,6 +1264,11 @@ def render_dashboard(trackers, non_trackers, review_queue=None,
     <div class="filter-chips" id="issue-chips"></div>
     <div class="issue-grid" id="issue-grid"></div>
     <div class="cross-tab-results" id="cross-issues"></div>
+  </div>
+
+  <div class="panel" id="p-languages">
+    <div class="filter-chips" id="lang-entity-chips"></div>
+    <div id="languages-grid"></div>
   </div>
 
   <div class="panel" id="p-matrix">
@@ -1590,6 +1612,97 @@ function renderPlatformChips() {{
   }});
 }}
 
+// ── Languages Tab ──
+let langEntityFilter = null; // null = all, 'c' = clients, 'r' = relays, 's' = sdks
+let highlightedLang = null;
+let languagesRendered = false;
+
+function setLangEntityFilter(type) {{
+  langEntityFilter = type;
+  renderLanguages();
+}}
+
+function highlightLang(lang) {{
+  highlightedLang = lang;
+  renderLanguages();
+  // Scroll to the highlighted language card
+  setTimeout(() => {{
+    const el = document.querySelector('.lang-card[data-lang="'+lang+'"]');
+    if(el) el.scrollIntoView({{behavior:'smooth',block:'center'}});
+  }}, 50);
+}}
+
+function renderLangEntityChips() {{
+  const chips = document.getElementById('lang-entity-chips');
+  chips.innerHTML =
+    '<span class="chip'+(langEntityFilter===null?' active':'')+'" data-lent="all">All</span>' +
+    '<span class="chip'+(langEntityFilter==='c'?' active':'')+'" data-lent="c">Clients</span>' +
+    (relaySet.size > 0 ? '<span class="chip'+(langEntityFilter==='r'?' active':'')+'" data-lent="r">Relays</span>' : '') +
+    (sdkSet.size > 0 ? '<span class="chip'+(langEntityFilter==='s'?' active':'')+'" data-lent="s">SDKs</span>' : '');
+  chips.querySelectorAll('.chip').forEach(chip => {{
+    chip.addEventListener('click', () => {{
+      const e = chip.dataset.lent;
+      langEntityFilter = e === 'all' ? null : e;
+      renderLangEntityChips();
+      renderLanguages();
+    }});
+  }});
+}}
+
+function renderLanguages() {{
+  languagesRendered = true;
+  const grid = document.getElementById('languages-grid');
+  const appMap = buildAppMap();
+  let apps = Object.values(appMap).filter(a => a.lang);
+
+  if(langEntityFilter) apps = apps.filter(a =>
+    langEntityFilter === 'r' ? a.isRelay :
+    langEntityFilter === 's' ? a.isSdk :
+    !a.isRelay && !a.isSdk);
+
+  // Group by language
+  const byLang = {{}};
+  apps.forEach(a => {{
+    if(!byLang[a.lang]) byLang[a.lang] = [];
+    byLang[a.lang].push(a);
+  }});
+
+  // Sort languages by app count descending
+  const sorted = Object.entries(byLang).sort((a,b) => b[1].length - a[1].length);
+
+  if(!sorted.length) {{ grid.innerHTML = '<div class="empty-state">No apps with language data</div>'; return; }}
+
+  grid.innerHTML = sorted.map(([lang, langApps]) => {{
+    // Sort apps within language by stars descending
+    langApps.sort((a,b) => (b.stars||0) - (a.stars||0));
+    const isHighlighted = highlightedLang === lang;
+    const appRows = langApps.map(a => {{
+      const entityBadge = a.isRelay ? '<span class="entity-badge relay">relay</span>'
+                        : a.isSdk ? '<span class="entity-badge sdk">sdk</span>' : '';
+      const starsHtml = a.stars > 0 ? '<span class="app-stars">\\u2B50 '+fmtStars(a.stars)+'</span>' : '';
+      const totalY = a.trackers.reduce((s,t) => s+t.cells.filter(c=>c==='y').length, 0);
+      const totalN = a.trackers.reduce((s,t) => s+t.cells.filter(c=>c==='n').length, 0);
+      return '<div class="lang-app-row" style="cursor:pointer" onclick="openAppDetail(\\x27'+esc(a.name)+'\\x27)">' +
+        '<span class="lang-app-name">'+esc(a.name)+entityBadge+starsHtml+'</span>' +
+        '<span class="lang-app-stats">'+a.trackers.length+' trackers \\u00b7 ' +
+        '<span style="color:var(--green)">'+totalY+'\\u2705</span> ' +
+        '<span style="color:var(--red)">'+totalN+'\\u274c</span></span>' +
+        '</div>';
+    }}).join('');
+
+    return '<div class="lang-card'+(isHighlighted?' lang-highlighted':'')+'" data-lang="'+esc(lang)+'">' +
+      '<div class="lang-card-header">' +
+      '<span class="lang-card-title">'+esc(lang)+'</span>' +
+      '<span class="lang-card-count">'+langApps.length+' '+(langApps.length===1?'project':'projects')+'</span>' +
+      '</div>' +
+      '<div class="lang-app-list">'+appRows+'</div>' +
+      '</div>';
+  }}).join('');
+
+  // Clear highlight after render
+  if(highlightedLang) setTimeout(() => {{ highlightedLang = null; }}, 2000);
+}}
+
 function renderCategoryChips() {{
   const chips = document.getElementById('category-chips');
   const appMap = buildAppMap();
@@ -1647,7 +1760,7 @@ function renderApps(filter) {{
     const entityBadge = a.isRelay ? ' <span class="entity-badge relay">relay</span>'
                       : a.isSdk ? ' <span class="entity-badge sdk">sdk</span>' : '';
     const starsHtml = a.stars > 0 ? '<span class="app-stars">\\u2B50 '+fmtStars(a.stars)+'</span>' : '';
-    const langHtml = a.lang ? '<span class="lang-badge">'+esc(a.lang)+'</span>' : '';
+    const langHtml = a.lang ? '<span class="lang-badge" style="cursor:pointer" onclick="event.stopPropagation();switchToTab(\\x27languages\\x27);setLangEntityFilter(null);highlightLang(\\x27'+esc(a.lang)+'\\x27)">'+esc(a.lang)+'</span>' : '';
     const platHtml = (a.platforms||[]).map(p => '<span class="platform-badge">'+esc(p)+'</span>').join('');
     const catCls = a.category ? 'cat-' + a.category.toLowerCase().replace(/\\s+/g, '-') : '';
     const catHtml = a.category ? ' <span class="category-badge '+catCls+'">'+esc(a.category)+'</span>' : '';
@@ -2246,6 +2359,12 @@ function setEntityFilter(type) {{
   renderApps(document.getElementById('search').value);
 }}
 
+function setLanguageFilter(lang) {{
+  switchToTab('languages');
+  setLangEntityFilter(null);
+  highlightLang(lang);
+}}
+
 function setAppSort(sort) {{
   appSort = sort;
   document.querySelectorAll('.sort-btn').forEach(b => {{
@@ -2432,6 +2551,12 @@ function renderStarsChart() {{
 
 // Render stars chart when tab is clicked
 document.querySelector('.tab[data-tab="stars"]').addEventListener('click', renderStarsChart);
+
+// Render languages tab when clicked
+document.querySelector('.tab[data-tab="languages"]').addEventListener('click', () => {{
+  renderLangEntityChips();
+  renderLanguages();
+}});
 
 // ── What's New ──
 const CHANGELOG = {changelog_json};
