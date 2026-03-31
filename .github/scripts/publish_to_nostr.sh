@@ -26,12 +26,15 @@ echo "Publishing $ENTRY_COUNT changelog entries to Nostr..."
 
 # Publish each entry as a kind:1 note
 python3 -c "
-import json, subprocess, sys
+import json, subprocess, sys, time
 
 with open('$CHANGELOG_FILE') as f:
     entries = json.load(f)
 
-for entry in entries[:5]:  # max 5 per build to avoid spam
+for i, entry in enumerate(entries[:5]):  # max 5 per build to avoid spam
+    if i > 0:
+        print('  Waiting 5 minutes before next post...')
+        time.sleep(300)
     title = entry['title']
     detail = entry['detail']
     issue = entry['issue']
