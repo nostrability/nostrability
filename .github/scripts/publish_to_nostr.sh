@@ -5,6 +5,7 @@ set -euo pipefail
 
 RELAYS="wss://relay.damus.io wss://nos.lol wss://relay.ditto.pub"
 CHANGELOG_FILE="_site/changelog.json"
+STATE_FILE=".github/scripts/prev_state.json"
 
 if [ -z "${NOSTRABILITY_NSEC:-}" ]; then
   echo "NOSTRABILITY_NSEC not set, skipping Nostr publish"
@@ -24,14 +25,37 @@ fi
 
 echo "Publishing $ENTRY_COUNT changelog entries to Nostr..."
 
-# Publish each entry as a kind:1 note
+# Persist state before posting so that if the job times out mid-posting,
+# the already-diffed state is saved and the next run won't re-diff the same
+# trackers. Unposted entries from this run are lost but were real changes —
+# the next run will only catch genuinely new changes.
+git config user.name "github-actions[bot]"
+git config user.email "github-actions[bot]@users.noreply.github.com"
+if ! git diff --quiet "$STATE_FILE" 2>/dev/null; then
+  git add "$STATE_FILE"
+  git commit -m "chore: update dashboard state for changelog diffing [skip ci]"
+  for i in 1 2 3; do
+    if git push; then
+      echo "State persisted before publishing"
+      break
+    fi
+    echo "Push failed (attempt $i/3), rebasing and retrying..."
+    sleep $((i * 2))
+    git pull --rebase origin "${GITHUB_REF_NAME:-main}"
+  done
+fi
+
+# Publish each entry as a kind:1 note, 5 minutes apart
 python3 -c "
-import json, subprocess, sys
+import json, subprocess, sys, time
 
 with open('$CHANGELOG_FILE') as f:
     entries = json.load(f)
 
-for entry in entries[:5]:  # max 5 per build to avoid spam
+for i, entry in enumerate(entries):
+    if i > 0:
+        print('  Waiting 5 minutes before next post...')
+        time.sleep(300)
     title = entry['title']
     detail = entry['detail']
     issue = entry['issue']
@@ -59,9 +83,9 @@ for entry in entries[:5]:  # max 5 per build to avoid spam
 
     result = subprocess.run(cmd, capture_output=True, text=True)
     if result.returncode == 0:
-        print(f'  Published: {title[:60]}')
+        print(f'  Published ({i+1}/{len(entries)}): {title[:60]}')
     else:
-        print(f'  Failed: {title[:60]}: {result.stderr[:100]}', file=sys.stderr)
+        print(f'  Failed ({i+1}/{len(entries)}): {title[:60]}: {result.stderr[:100]}', file=sys.stderr)
 "
 
 echo "Done publishing to Nostr"
