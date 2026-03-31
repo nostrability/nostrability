@@ -24,8 +24,8 @@ jobs:
   build:
     runs-on: ubuntu-latest
     concurrency:
-      group: pages
-      cancel-in-progress: true
+      group: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && format('publish-build-{0}', github.run_id) || 'pages' }}
+      cancel-in-progress: ${{ github.event_name != 'schedule' && github.event_name != 'workflow_dispatch' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -44,6 +44,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: publish-data
+          include-hidden-files: true
           path: |
             _site/changelog.json
             .github/scripts/prev_state.json
