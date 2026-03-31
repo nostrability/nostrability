@@ -14,10 +14,6 @@ on:
       - '.github/scripts/**'
       - '.github/workflows/deploy-dashboard.yml'
 
-concurrency:
-  group: pages
-  cancel-in-progress: true
-
 permissions:
   contents: write
   issues: read
@@ -27,11 +23,61 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    concurrency:
+      group: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && 'publish-build' || 'pages' }}
+      cancel-in-progress: ${{ github.event_name != 'schedule' && github.event_name != 'workflow_dispatch' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - name: Build dashboard
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/scripts/build_dashboard.py
+      - name: Upload pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+      - name: Upload publish data
+        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@v4
+        with:
+          name: publish-data
+          include-hidden-files: true
+          path: |
+            _site/changelog.json
+            .github/scripts/prev_state.json
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    concurrency:
+      group: pages
+      cancel-in-progress: true
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
+
+  publish:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: nostr-publish
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download publish data
+        uses: actions/download-artifact@v4
+        with:
+          name: publish-data
       - name: Install nak
         env:
           NAK_VERSION: v0.19.1
@@ -41,27 +87,7 @@ jobs:
           echo "${NAK_SHA256}  /tmp/nak" | sha256sum -c -
           chmod +x /tmp/nak
           mv /tmp/nak /usr/local/bin/nak
-      - name: Build dashboard
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: python3 .github/scripts/build_dashboard.py
       - name: Publish updates to Nostr
-        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
         env:
           NOSTRABILITY_NSEC: ${{ secrets.NOSTRABILITY_NSEC }}
         run: bash .github/scripts/publish_to_nostr.sh
-      - name: Upload artifact
-        uses: actions/upload-pages-artifact@v3
-        with:
-          path: _site
-
-  deploy:
-    needs: build
-    runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    steps:
-      - name: Deploy to GitHub Pages
-        id: deployment
-        uses: actions/deploy-pages@v4
