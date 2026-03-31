@@ -24,7 +24,7 @@ jobs:
   build:
     runs-on: ubuntu-latest
     concurrency:
-      group: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && format('publish-build-{0}', github.run_id) || 'pages' }}
+      group: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && 'publish-build' || 'pages' }}
       cancel-in-progress: ${{ github.event_name != 'schedule' && github.event_name != 'workflow_dispatch' }}
     steps:
       - uses: actions/checkout@v4
@@ -67,6 +67,8 @@ jobs:
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     needs: build
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     concurrency:
       group: nostr-publish
       cancel-in-progress: false
