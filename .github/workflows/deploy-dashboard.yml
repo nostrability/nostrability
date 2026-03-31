@@ -50,28 +50,6 @@ jobs:
         env:
           NOSTRABILITY_NSEC: ${{ secrets.NOSTRABILITY_NSEC }}
         run: bash .github/scripts/publish_to_nostr.sh
-      - name: Persist state for changelog diffing
-        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          if git diff --quiet .github/scripts/prev_state.json 2>/dev/null; then
-            echo "No state changes to commit"
-          else
-            git add .github/scripts/prev_state.json
-            git commit -m "chore: update dashboard state for changelog diffing [skip ci]"
-            for i in 1 2 3; do
-              if git push; then
-                echo "State pushed successfully"
-                exit 0
-              fi
-              echo "Push failed (attempt $i/3), rebasing and retrying..."
-              sleep $((i * 2))
-              git pull --rebase origin "${{ github.ref_name }}"
-            done
-            echo "::error::Failed to push state after 3 attempts"
-            exit 1
-          fi
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v3
         with:
