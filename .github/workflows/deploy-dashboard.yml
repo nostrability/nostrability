@@ -51,6 +51,7 @@ jobs:
           NOSTRABILITY_NSEC: ${{ secrets.NOSTRABILITY_NSEC }}
         run: bash .github/scripts/publish_to_nostr.sh
       - name: Persist state for changelog diffing
+        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
