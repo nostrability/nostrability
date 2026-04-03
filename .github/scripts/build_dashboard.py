@@ -1919,7 +1919,7 @@ function renderMatrix() {{
     const k = r.a.toLowerCase();
     appCount[k] = (appCount[k]||0) + 1;
   }}));
-  const topApps = Object.entries(appCount).sort((a,b)=>b[1]-a[1]).slice(0,30).map(e=>e[0]);
+  const topApps = Object.entries(appCount).sort((a,b)=>b[1]-a[1]).map(e=>e[0]);
 
   let html = '<table class="matrix-table"><thead><tr><th class="app-header">App</th>';
   DATA.forEach((t, idx) => {{
