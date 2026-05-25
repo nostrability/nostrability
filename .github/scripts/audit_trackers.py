@@ -318,6 +318,7 @@ TIER1_UPDATES_LIST = [
     (2, {"app": "Amethyst", "cells": {"calendar": "✅", "see": "✅", "create": "❌"}, "comment": "README `[o] NIP-52` partial; `nip52Calendar/` date/time slots, RSVP, view only"}),
     (84, {"app": "Amethyst", "cells": {"nip-53": "✅", "nip-52": "✅"}, "comment": "README `[x] NIP-53`; `meetingSpaces/` with rooms, presence, hand raise"}),
     (128, {"app": "Amethyst", "cells": {"nip-70": "p"}, "comment": "README `[o] NIP-70` partial; client-side `-` protected tag support"}),
+    (97, {"app": "Amethyst", "cells": {"view": "✅", "publish": "✅"}, "comment": "README `[x] NIP-23`; kind:30023 `LongTextNoteEvent.kt` read+write"}),
 
     # ── Primal ──
     (135, {"app": "Primal", "cells": {"search": "✅"}, "comment": "AdvancedSearch on web, iOS, Android via caching service"}),
