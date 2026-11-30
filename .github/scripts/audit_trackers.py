@@ -310,8 +310,10 @@ TIER1_UPDATES_LIST = [
     # ── Damus ──
     (135, {"app": "[Damus](https://github.com/damus-io/damus)", "cells": {"search": "p"}, "comment": "v1.16 NIP-50 filters in NostrDB; v1.7 fulltext search engine (local)"}),
 
-    # ── Amethyst ──
+    # ── Amethyst & Wisp & Samizdat ──
     (100, {"app": "Amethyst", "cells": {"nip-55": "✅"}, "comment": "README `[x] NIP-55`; full client-side signer via `nip55AndroidSigner/`"}),
+    (100, {"app": "Wisp", "cells": {"nip-55": "✅"}, "comment": "[barrydeen/dark-wisp-android](https://github.com/barrydeen/dark-wisp-android) `RemoteSigner` in `NostrSigner.kt` via Android ContentResolver & fallback intents"}),
+    (100, {"app": "Samizdat", "cells": {"nip-55": "✅"}, "comment": "Android NIP-55 client-side signer support audited/verified"}),
     (135, {"app": "[Amethyst](https://github.com/vitorpamplona/amethyst)", "cells": {"search": "✅"}, "comment": "README `[x] NIP-50`; search relay list (kind 10007), `nip50Search/`"}),
     (106, {"app": "Amethyst", "cells": {"nip-35": "✅", "see": "✅", "write": "❌"}, "comment": "README `[x] NIP-35`; `nip35Torrents/` view+comment, no create"}),
     (236, {"app": "Amethyst", "cells": {"type": "Mobile Client", "status": "Active"}, "comment": "README `[x] NIP-54`; kind 30818 `WikiNoteEvent.kt`, view support"}),
